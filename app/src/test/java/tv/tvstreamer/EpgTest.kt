@@ -52,4 +52,21 @@ class EpgTest {
         assertEquals("2", Epg.pick(listOf("1", "2"), cache, emptyMap(), t))
         assertNull(Epg.pick(listOf("1"), cache, emptyMap(), t))
     }
+
+    @Test fun bulkAnswerKeyedByChannelIsFiledPerChannel() {
+        val r = JSONObject("""{"js":{"data":{"7":[{"name":"News","start_timestamp":1000,"stop_timestamp":2000}],
+            "8":[{"name":"Film","start_timestamp":1000,"stop_timestamp":3000},{"name":"Show","start_timestamp":3000,"stop_timestamp":4000}]}}}""")
+        val m = Epg.parse(r, "", utc)
+        assertEquals(setOf("7", "8"), m.keys)
+        assertEquals(listOf("Film", "Show"), m["8"]!!.map { it.title })
+    }
+
+    @Test fun bulkTrimKeepsAFewUpcomingWithoutDescriptions() {
+        val t = 10_000L
+        val ps = (0..6).map { Prog("P$it", it * 5_000L, it * 5_000L + 5_000, "long text") }
+        val out = Epg.bulkTrim(mapOf("1" to ps, "2" to emptyList()), t)
+        assertEquals(setOf("1"), out.keys)
+        assertEquals(listOf("P1", "P2", "P3"), out["1"]!!.map { it.title })
+        assertTrue(out["1"]!!.all { it.desc.isEmpty() })
+    }
 }

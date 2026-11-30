@@ -772,6 +772,7 @@ private fun ChannelRow(repo: Repo, ch: Item, on: Boolean, browseAll: Boolean, pl
     val minute = rememberMinute()
     val nowTitle = repo.epg.guide[ch.id]?.progs?.let { Epg.now(it, minute)?.title }?.takeIf { it.isNotBlank() }
     val nextTitle = repo.epg.guide[ch.id]?.progs?.let { Epg.next(it, minute)?.title }?.takeIf { it.isNotBlank() }
+    val guideLine = repo.epg.line(ch.id)
     val revealPx = with(LocalDensity.current) { LiveSwipe.REVEAL_DP.dp.toPx() }
     var swipe by remember { mutableStateOf(0f) }
     val drag = rememberDraggableState { delta -> swipe = LiveSwipe.clamp(swipe + delta, revealPx) }
@@ -816,8 +817,13 @@ private fun ChannelRow(repo: Repo, ch: Item, on: Boolean, browseAll: Boolean, pl
                 androidx.compose.material3.Text(name, color = if (f) Pal.OnFocusPill else if (playing) Pal.PrimaryText else Pal.Text, fontSize = Ts.ROW.sp,
                     fontWeight = if (f || playing) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (nowTitle != null) Label(nowTitle, Ts.SECONDARY, Pal.Dim, maxLines = 1)
-                if (nextTitle != null) Label("Next: $nextTitle", Ts.CAPTION, Pal.Dim, maxLines = 1)
+                // Two guide lines always take their space (placeholder until the guide arrives), so rows never resize
+                when {
+                    nowTitle != null -> Label(nowTitle, Ts.SECONDARY, Pal.Dim, maxLines = 1)
+                    guideLine == Epg.Line.LOADING -> Label("Loading…", Ts.SECONDARY, Pal.Dim.copy(alpha = 0.55f), maxLines = 1)
+                    else -> Label("No guide info", Ts.SECONDARY, Pal.Dim.copy(alpha = 0.55f), maxLines = 1)
+                }
+                Label(if (nextTitle != null) "Next: $nextTitle" else "\u00A0", Ts.CAPTION, Pal.Dim, maxLines = 1)
             }
             if (lang.isNotEmpty()) Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Pal.Soft).padding(horizontal = 6.dp, vertical = 2.dp)) {
                 Label(lang, Ts.CAPTION, Pal.Text2)

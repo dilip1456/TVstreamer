@@ -28,6 +28,19 @@ object Epg {
     const val GAP_MS = 1_200L
     const val FAIL_BACKOFF_MS = 10 * 60_000L
     const val DEBOUNCE_MS = 600L
+    /** The all-channels answer (get_epg_info) is good this long; a portal without it is not asked again for [BULK_UNSUPPORTED_MS]. */
+    const val BULK_TTL_MS = 20 * 60_000L
+    const val BULK_UNSUPPORTED_MS = 6 * 60 * 60_000L
+    const val BULK_FAIL_MS = 30 * 60_000L
+    /** Programmes kept per channel from the bulk answer: on now, next, and one more (keeps the saved file small). */
+    const val BULK_KEEP = 3
+
+    /** One bulk answer cut down for the cache: programmes not over, a few per channel, no descriptions. */
+    fun bulkTrim(got: Map<String, List<Prog>>, t: Long): Map<String, List<Prog>> =
+        got.mapValues { (_, l) -> l.filter { it.stop > t }.take(BULK_KEEP).map { it.copy(desc = "") } }.filterValues { it.isNotEmpty() }
+
+    /** What a channel row shows in its guide line. */
+    enum class Line { LOADED, LOADING, NONE }
 
     private val TIME = Regex("^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?")
 
@@ -82,15 +95,20 @@ object Epg {
         when (val js = resp.opt("js")) {
             is JSONArray -> addArray(js, chId)
             is JSONObject -> {
-                val data = js.optJSONArray("data")
-                if (data != null) addArray(data, chId)
-                else for (k in js.keys()) when (val v = js.opt(k)) {   // { "<ch_id>": [ … ] }
-                    is JSONArray -> addArray(v, k)
-                    is JSONObject -> add(v, k)
+                fun keyed(o: JSONObject) {
+                    for (k in o.keys()) when (val v = o.opt(k)) {   // { "<ch_id>": [ … ] }
+                        is JSONArray -> addArray(v, k)
+                        is JSONObject -> add(v, k)
+                    }
+                }
+                when (val data = js.opt("data")) {
+                    is JSONArray -> addArray(data, chId)
+                    is JSONObject -> keyed(data)   // get_epg_info: every channel in one answer, keyed by ch_id
+                    else -> keyed(js)
                 }
             }
         }
-        out.getOrPut(chId) { ArrayList() }   // an empty answer is cached too (no repeated asking)
+        if (chId.isNotEmpty()) out.getOrPut(chId) { ArrayList() }   // an empty answer is cached too (no repeated asking)
         return out.mapValues { (_, l) -> l.distinctBy { it.start }.sortedBy { it.start } }
     }
 
@@ -208,8 +226,20 @@ object Epg {
 class EpgLoader(private val fetch: (String) -> Map<String, List<Prog>>, private val linkBusy: () -> Boolean = { false },
                 private val clock: () -> Long = System::currentTimeMillis,
                 private val fetchDay: ((String) -> Map<String, List<Prog>>)? = null,
-                private val load: () -> String? = { null }, private val save: (String) -> Unit = {}) {
+                private val load: () -> String? = { null }, private val save: (String) -> Unit = {},
+                private val fetchBulk: (() -> Map<String, List<Prog>>)? = null) {
     val guide = mutableStateMapOf<String, Epg.Entry>()
+    /** Channels the guide could not be read for (so their row says so instead of "Loading" forever). */
+    private val noGuide = mutableStateMapOf<String, Boolean>()
+    @Volatile private var bulkNext = 0L
+
+    /** Guide line state of a channel row: it has an answer, is still being fetched, or has none. */
+    fun line(id: String): Epg.Line = when {
+        id.isBlank() -> Epg.Line.NONE
+        guide[id] != null -> Epg.Line.LOADED
+        noGuide[id] == true -> Epg.Line.NONE
+        else -> Epg.Line.LOADING
+    }
     @Volatile private var wanted: List<String> = emptyList()
     @Volatile private var dayWanted: List<String> = emptyList()
     private val failed = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -269,26 +299,45 @@ class EpgLoader(private val fetch: (String) -> Map<String, List<Prog>>, private 
             while (isActive) {
                 val t = clock()
                 val dayId = if (fetchDay != null) Epg.pickDay(dayWanted, guide, failed, t) else null
-                val id = dayId ?: Epg.pick(wanted, guide, failed, t) ?: break
+                // One request for every channel first; the one-by-one fetch only fills what it did not cover
+                val needBulk = dayId == null && fetchBulk != null && t >= bulkNext && Epg.pick(wanted, guide, failed, t) != null
+                val id = dayId ?: (if (needBulk) BULK else Epg.pick(wanted, guide, failed, t) ?: break)
                 val wait = maxOf(Epg.GAP_MS - (t - last), pausedUntil - t)
                 if (wait > 0) { delay(wait); continue }
                 if (linkBusy()) { delay(400); continue }
                 last = clock()
+                if (needBulk) {
+                    try {
+                        val now = clock()
+                        val got = Epg.bulkTrim(fetchBulk!!(), now)
+                        bulkNext = now + if (got.isEmpty()) Epg.BULK_UNSUPPORTED_MS else Epg.BULK_TTL_MS
+                        val add = HashMap<String, Epg.Entry>()
+                        for ((k, v) in got) if (guide[k]?.day != true) add[k] = Epg.merge(guide[k], Epg.Entry(now, v), now)
+                        if (add.isNotEmpty()) { guide.putAll(add); noGuide.clear(); scheduleSave() }
+                    } catch (e: PortalBusyException) {
+                        pausedUntil = clock() + maxOf(e.waitMs, 30_000L)
+                    } catch (e: Exception) {
+                        bulkNext = clock() + Epg.BULK_FAIL_MS
+                    }
+                    continue
+                }
                 try {
                     val got = if (dayId != null) fetchDay!!(id) else fetch(id)
                     val now = clock()
                     for ((k, v) in got) guide[k] = Epg.merge(guide[k], Epg.Entry(now, v, day = dayId != null && k == id), now)
                     if (id !in got) guide[id] = Epg.merge(guide[id], Epg.Entry(now, emptyList(), day = dayId != null), now)
                     failed.remove(if (dayId != null) "day:$id" else id)
+                    if (dayId == null) noGuide.remove(id)
                     scheduleSave()
                 } catch (e: PortalBusyException) {
                     pausedUntil = clock() + maxOf(e.waitMs, 30_000L)
                 } catch (e: Exception) {
                     failed[if (dayId != null) "day:$id" else id] = clock()
+                    if (dayId == null) noGuide[id] = true
                 }
             }
         }
     }
 
-    companion object { const val MAX_WANTED = 40 }
+    companion object { const val MAX_WANTED = 40; private const val BULK = "\u0000bulk" }
 }

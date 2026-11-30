@@ -558,6 +558,13 @@ class Stalker(private val store: Store) {
         Epg.parse(call("type=itv&action=get_short_epg&ch_id=${enc(chId)}&size=10"), chId)
 
     /**
+     * Now / next for every channel in one request (MAG get_epg_info), keyed by ch_id. Portals without it answer with
+     * nothing; the caller then falls back to [shortEpg] per channel.
+     */
+    fun bulkEpg(hours: Int = 6): Map<String, List<Prog>> =
+        Epg.parse(call("type=itv&action=get_epg_info&period=$hours"), "")
+
+    /**
      * A channel's schedule for today (the player's schedule list): the MAG guide's get_simple_data_table, at most 3
      * pages, one request at a time through the limiter. Portals without it: a longer get_short_epg.
      */

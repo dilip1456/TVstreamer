@@ -682,7 +682,7 @@ class Repo(private val ctx: Context) {
     /** Now / next, loaded only for the channels on screen (see EpgLoader). */
     // Guide: cached on disk and shown at once, refreshed in the background (1.53)
     val epg = EpgLoader({ id -> api.shortEpg(id) }, { api.linkBusy.get() > 0 },
-        fetchDay = { id -> api.dayEpg(id) }, load = { store.cacheRead("epg.json") }, save = { store.cacheWrite("epg.json", it) })
+        fetchDay = { id -> api.dayEpg(id) }, fetchBulk = { api.bulkEpg() }, load = { store.cacheRead("epg.json") }, save = { store.cacheWrite("epg.json", it) })
 
     /** Current Live TV mode: "" = Default (every channel not hidden), else a custom mode's name. */
     var liveMode by mutableStateOf(store.sort("live_mode", LiveModes.DEFAULT))
