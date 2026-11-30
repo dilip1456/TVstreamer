@@ -87,6 +87,30 @@ object Updater {
     /** Launch: check and, in Ask-once, only prompt when a newer version has not been declined. */
     suspend fun onLaunch(ctx: Context, store: Store): String = check(ctx, store, manual = false)
 
+    /** How often the app looks for a new version while it stays open (a TV app is rarely restarted). */
+    const val CHECK_EVERY_MS = 6 * 60 * 60_000L
+    @Volatile private var lastCheckAt = 0L
+    /** An Auto update that was downloaded while something was playing: installed once playback stops. */
+    @Volatile private var deferred: Pending? = null
+
+    /**
+     * Called every few minutes while the app is open: installs a deferred Auto update as soon as nothing is playing
+     * (an install restarts the app, so never mid-stream), and checks again every [CHECK_EVERY_MS].
+     */
+    suspend fun tick(ctx: Context, store: Store, playing: Boolean) {
+        if (busy || playing) return
+        val d = deferred
+        if (d != null) {
+            deferred = null
+            status = withContext(Dispatchers.IO) { install(ctx.applicationContext, d.file, d.label, interactive = false) }
+            return
+        }
+        if (System.currentTimeMillis() - lastCheckAt >= CHECK_EVERY_MS) check(ctx, store, manual = false)
+    }
+
+    /** Set by the app: true while a stream is playing. */
+    @Volatile var isPlaying: () -> Boolean = { false }
+
     suspend fun check(ctx: Context, store: Store, manual: Boolean): String {
         if (busy) return status.ifEmpty { "Already checking…" }
         busy = true
@@ -126,6 +150,7 @@ object Updater {
     }
 
     private fun checkIo(ctx: Context, store: Store, manual: Boolean): String {
+        lastCheckAt = System.currentTimeMillis()
         cleanup(ctx)
         val cur = installedCode(ctx)
         val curName = installedName(ctx)
@@ -160,7 +185,10 @@ object Updater {
         if (fileCode <= cur) { file.delete(); return "Up to date (v$curName, code $cur)" }
         val ready = Pending(fileCode, label, file)
         return if (mode == UpdateLogic.Mode.AUTO) {
-            install(ctx, file, label, interactive = manual)
+            if (!manual && isPlaying()) {
+                deferred = ready
+                "Update $label is downloaded. It installs when you stop watching."
+            } else install(ctx, file, label, interactive = manual)
         } else {
             pending = ready
             "Update $label is ready."

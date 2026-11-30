@@ -203,8 +203,14 @@ fun App(repo: Repo) {
     LaunchedEffect(Unit) {
         repo.load()
         StartupTiming.log("local+load", "channels=${repo.channels.size} titles=${repo.lib.size}")
+        Updater.isPlaying = { repo.playing }
         val msg = Updater.onLaunch(ctx, repo.store)
         if (msg.isNotEmpty() && !msg.startsWith("Up to date")) repo.status = msg
+        // Stay current while the app stays open: look again every few hours, install a waiting update once nothing plays
+        while (true) {
+            kotlinx.coroutines.delay(5 * 60_000L)
+            Updater.tick(ctx, repo.store, repo.playing)
+        }
     }
 
     fun back() {
