@@ -49,6 +49,27 @@ class LoadProgressTest {
         assertTrue(st.message.contains("already loaded"))
     }
 
+    @Test fun stopWhileARequestWindsDownStillShowsResume() {
+        val st = s(loading = true, stopped = true, mode = LoadProgress.Mode.STOPPED)
+        assertTrue(st.panel)
+        assertTrue(st.stopped)
+        assertFalse(st.canStop)
+        assertEquals("", st.pill)
+    }
+
+    @Test fun stopWithContentOnScreenShowsNoPanelAndNoPill() {
+        val st = s(emptyList = false, loading = true, stopped = true, mode = LoadProgress.Mode.STOPPED)
+        assertFalse(st.panel)
+        assertEquals("", st.pill)
+    }
+
+    @Test fun neverBlankWhileLoadingOnAnEmptyList() {
+        for (m in LoadProgress.Mode.values()) {
+            val st = s(loading = true, stopped = m == LoadProgress.Mode.STOPPED, mode = m)
+            assertTrue("$m shows a panel or a pill", st.panel || st.pill.isNotEmpty())
+        }
+    }
+
     @Test fun nothingInFlightHidesBoth() {
         val st = s(emptyList = false, loading = false)
         assertFalse(st.panel)

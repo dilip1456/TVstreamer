@@ -84,6 +84,9 @@ class LiveModelCache(private val max: Int = 30) {
     @Synchronized fun size() = map.size
 }
 
+/** The user pressed Stop while waiting for the channel list; the request itself finishes in the background. */
+class LiveStoppedException : Exception("stopped")
+
 /** The portal did not answer a channel-list request in time (1.73). */
 class LiveTimeoutException(val step: LiveSource.Step, val limitMs: Long) :
     Exception("the portal did not answer within ${limitMs / 1000} s (${step.label})")
@@ -102,19 +105,40 @@ object LiveFetch {
     const val LIST_MS = 120_000L   // the whole channel list (large portals send several MB; no client delay)
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
+    /** One download in flight: the job, and which request it is on (so a later run can join it). */
+    private class Flight(val live: LiveSource, val job: kotlinx.coroutines.Deferred<LiveSource.Snapshot>,
+                         val cur: java.util.concurrent.atomic.AtomicReference<Pair<LiveSource.Step, Long>?>)
+    private var active: Flight? = null
+
+    /**
+     * [stop] is polled while waiting: when it turns true the wait ends with [LiveStoppedException], but the request
+     * itself is left to finish (and saves its list); the next [run] on the same source joins it instead of starting
+     * a second download. A timeout drops the flight, so Retry starts a new request.
+     */
     suspend fun run(live: LiveSource, stepMs: Long = STEP_MS, listMs: Long = LIST_MS,
                     onCats: (List<Cat>) -> Unit = {},
+                    stop: () -> Boolean = { false },
                     onStep: (LiveSource.Step) -> Unit = {}): LiveSource.Snapshot {
-        val cur = java.util.concurrent.atomic.AtomicReference<Pair<LiveSource.Step, Long>?>(null)
-        val job = scope.async { live.fetch({ s -> cur.set(s to System.nanoTime()); runCatching { onStep(s) } }, onCats) }
-        while (!job.isCompleted) {
-            val c = cur.get()
+        val fl = synchronized(this) {
+            active?.takeIf { it.live === live && it.job.isActive } ?: run {
+                val cur = java.util.concurrent.atomic.AtomicReference<Pair<LiveSource.Step, Long>?>(null)
+                Flight(live, scope.async { live.fetch({ s -> cur.set(s to System.nanoTime()); runCatching { onStep(s) } }, onCats) }, cur)
+                    .also { active = it }
+            }
+        }
+        while (!fl.job.isCompleted) {
+            if (stop()) throw LiveStoppedException()
+            val c = fl.cur.get()
             if (c != null) {
                 val limit = if (c.first == LiveSource.Step.CHANNELS) listMs else stepMs
-                if ((System.nanoTime() - c.second) / 1_000_000 > limit) throw LiveTimeoutException(c.first, limit)
+                if ((System.nanoTime() - c.second) / 1_000_000 > limit) {
+                    synchronized(this) { if (active === fl) active = null }
+                    throw LiveTimeoutException(c.first, limit)
+                }
             }
             kotlinx.coroutines.delay(25)
         }
-        return job.await()
+        synchronized(this) { if (active === fl) active = null }
+        return fl.job.await()
     }
 }

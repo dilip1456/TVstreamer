@@ -130,14 +130,14 @@ class Repo(private val ctx: Context) {
         if (!due && channels.isNotEmpty() && vodCats.isNotEmpty() && api.token.isNotEmpty() &&
             System.currentTimeMillis() - fetchedAt < 60_000) return@withContext   // api.reset() (new login) clears the token
         if (channels.isEmpty()) status = "Downloading channel list…"
-        if (needLive && !(liveStopped && !force && channels.isNotEmpty())) try {
+        if (force) liveStopped = false
+        if (needLive && !liveStopped) try {
             // 1.72: the channel list first (the title indexer waits meanwhile), shown and saved before anything else;
             // a refresh swaps in silently (the list on screen stays until the new one is ready, an unchanged answer
             // changes nothing, an empty answer keeps the saved list)
             val before = rawSource
             liveFetching = true
             liveStep = LiveSource.Step.CATEGORIES.label
-            if (!force) liveStopped = false
             val tf = System.nanoTime()
             val s = try { fetchLive() } finally { liveFetching = false; liveStep = "" }
             LiveTiming.fetched((System.nanoTime() - tf) / 1_000_000, s.items.size)
@@ -145,15 +145,16 @@ class Repo(private val ctx: Context) {
             listsAt = s.at
             fetchedAt = s.at
             status = ""
-            liveStopped = false
             lib.indexKick()   // the channel list is saved: the title index may continue (it waited for this)
             StartupTiming.log("live-fetched", "${s.items.size} channels")
+        } catch (e: LiveStoppedException) {
+            status = ""   // Stop: the request finishes in the background and is saved; Resume joins it
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // Portal refresh failed but the saved list is on screen; stay quiet instead of saying Offline
             status = if (channels.isEmpty()) LiveStatus.FAILED + (e.message ?: e.javaClass.simpleName) else ""
         }
-        if (needVod) try {
+        if (needVod && !liveStopped) try {
             val vc = api.vodCats()
             if (vc.isNotEmpty() || vodCats.isEmpty()) {
                 if (vc != vodCats) { clearRows(); lib.version++ }
@@ -171,7 +172,7 @@ class Repo(private val ctx: Context) {
      * [LiveFetch.STEP_MS], the channel list [LiveFetch.LIST_MS]; then the request is abandoned with an error (and, when
      * nothing is saved, a Retry button) instead of an endless wait. Each step is named on screen while nothing is saved.
      */
-    private suspend fun fetchLive(): LiveSource.Snapshot = LiveFetch.run(live, onCats = { cats ->
+    private suspend fun fetchLive(): LiveSource.Snapshot = LiveFetch.run(live, stop = { liveStopped }, onCats = { cats ->
         if (liveCats.isEmpty() && cats.isNotEmpty()) {
             liveCats = cats
             StartupTiming.log("live-cats", "${cats.size} categories")
@@ -181,18 +182,21 @@ class Repo(private val ctx: Context) {
         if (channels.isEmpty()) status = "Downloading channel list… (${step.label})"
     }
 
-    /** Stop the blocking wait; keep the saved list. An in-flight request is left to finish and is saved when it does. */
+    /** Stop waiting for the channel list. The request is not cut off: it finishes, is saved, and Resume picks it up. */
     fun stopLive() {
         liveStopped = true
-        if (channels.isEmpty() && liveCats.isNotEmpty()) { /* categories already shown */ }
         if (channels.isEmpty()) status = ""
     }
 
     fun resumeLive() {
         liveStopped = false
-        AppUi.loadMode = LoadProgress.Mode.AUTO
         if (channels.isEmpty() && !liveFetching) bg.launch { load() }
     }
+
+    /** One place for the three Stop / Background / Resume switches (catalog, channel list, panel mode). */
+    fun stopLoading() { AppUi.loadMode = LoadProgress.Mode.STOPPED; lib.stop(); stopLive() }
+    fun backgroundLoading() { AppUi.loadMode = LoadProgress.Mode.BACKGROUND }
+    fun resumeLoading() { AppUi.loadMode = LoadProgress.Mode.AUTO; lib.resume(); resumeLive() }
 
     /** The channel list on the device (live.json): read once, kept in memory; get_genres / get_all_channels only via [fetch]. */
     val live = LiveSource(

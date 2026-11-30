@@ -157,9 +157,9 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
         fraction = firstLoad.fraction,
         mode = AppUi.loadMode,
     )
-    val stopLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.STOPPED; repo.lib.stop(); repo.stopLive() }
-    val backgroundLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.BACKGROUND }
-    val resumeLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.AUTO; repo.lib.resume(); repo.resumeLive() }
+    val stopLoad: () -> Unit = { repo.stopLoading() }
+    val backgroundLoad: () -> Unit = { repo.backgroundLoading() }
+    val resumeLoad: () -> Unit = { repo.resumeLoading() }
     var focusKey by remember { mutableStateOf(repo.liveView.focus) }
     var focusOnChannels by remember { mutableStateOf(true) }
     fun saveView() = repo.saveLiveView(LiveView(view, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, focusKey))

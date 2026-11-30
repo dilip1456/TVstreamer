@@ -188,6 +188,27 @@ class LiveFastTest {
         assertEquals(listOf(LiveSource.Step.CATEGORIES, LiveSource.Step.CHANNELS), steps)
     }
 
+    /** Stop ends the wait at once, the request is not cut off, and the next run joins it (no second download). */
+    @Test fun stopEndsTheWaitAndResumeJoinsTheSameDownload() = runBlocking {
+        val release = CountDownLatch(1)
+        var calls = 0
+        val portal = object : LivePortal {
+            override fun liveCats(): List<Cat> { calls++; release.await(5, TimeUnit.SECONDS); return cats(3) }
+            override fun channels(): List<Item> = chans(30, 3)
+        }
+        val src = LiveSource(portal, FileDisk(File(Files.createTempDirectory("live").toFile(), "live.json")))
+        var stop = false
+        Thread { Thread.sleep(150); stop = true }.start()
+        val t0 = System.nanoTime()
+        val e = runCatching { LiveFetch.run(src, stepMs = 10_000, listMs = 10_000, stop = { stop }) }.exceptionOrNull()
+        assertTrue("got $e", e is LiveStoppedException)
+        assertTrue((System.nanoTime() - t0) / 1_000_000 < 2000)
+        release.countDown()
+        val s = LiveFetch.run(src, stepMs = 10_000, listMs = 10_000)
+        assertEquals(30, s.items.size)
+        assertEquals(1, calls)
+    }
+
     @Test fun cacheDropsLayoutsOfAnOldChannelList() {
         val cats = cats(4); val a = chans(50, 4); val b = chans(60, 4)
         val cache = LiveModelCache()

@@ -39,32 +39,23 @@ object LoadProgress {
         fraction: Float?,
         mode: Mode,
     ): State {
-        val canStop = loading && mode != Mode.STOPPED
-        val hidePanel = mode == Mode.BACKGROUND || (!emptyList && loading)
-        val panel = when {
-            mode == Mode.BACKGROUND -> false
-            stopped && !loading && emptyList -> true
-            canStop && emptyList && mode != Mode.BACKGROUND -> true
-            !loading && emptyList && stopped -> true
-            else -> false
-        }
-        val pill = when {
-            !loading -> ""
-            mode == Mode.BACKGROUND || hidePanel -> pillText(detail, title)
-            else -> ""
-        }
+        // Stopped: nothing in flight, or the user pressed Stop and a request is still winding down in the background
+        val halted = stopped && (!loading || mode == Mode.STOPPED)
+        val canStop = loading && !halted && mode != Mode.STOPPED
+        // A blocking panel only while the screen has nothing to show, and never after Load in Background
+        val panel = mode != Mode.BACKGROUND && emptyList && (canStop || halted)
+        // Something is loading, the user can browse, and no panel is covering it: a small pill instead
+        val pill = if (loading && !halted && !panel) pillText(detail, title) else ""
         return State(
             panel = panel,
             pill = pill,
-            title = if (stopped && !loading) FirstLoad.TITLE_STOPPED else title,
-            message = if (stopped && !loading)
-                "Whatever has already loaded is kept. Press Resume to continue, or open Settings."
-            else message,
+            title = if (halted) FirstLoad.TITLE_STOPPED else title,
+            message = if (halted) "Whatever has already loaded is kept. Press Resume to continue, or open Settings." else message,
             detail = detail,
             fraction = fraction,
             canStop = canStop && panel,
             canBackground = canStop && panel,
-            stopped = stopped && !loading,
+            stopped = halted && panel,
         )
     }
 

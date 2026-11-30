@@ -340,7 +340,12 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         }
     }
     // Hero: newest / recently added titles (not last watched). Featured (non-history rows) only when none match.
-    val diskHero = remember(mode) { HeroCache.load(repo.store, mode) }
+    // Cached slides are checked against the same rules as fresh ones (adult, hidden category / title)
+    val diskHero = remember(mode, showAdult, catalogHideSig) {
+        HeroCache.load(repo.store, mode).filter {
+            repo.listOk(it.show.locked) && "vod:${it.show.cat}" !in repo.hidden && "title:${it.show.key}" !in repo.hidden
+        }
+    }
     val picks by produceState(heroMemo[memoKey] ?: diskHero, tick, contVer, mode, showAdult, lib.version, catalogHideSig) {
         val computed = withContext(Dispatchers.Default) { safely { heroPicks(repo, mode) } ?: emptyList() }
         val hasHistory = repo.store.history().isNotEmpty() || repo.store.continueList().isNotEmpty()
@@ -470,9 +475,9 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         fraction = firstLoad.fraction,
         mode = AppUi.loadMode,
     )
-    val stopLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.STOPPED; lib.stop(); repo.stopLive() }
-    val backgroundLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.BACKGROUND }
-    val resumeLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.AUTO; lib.resume(); repo.resumeLive() }
+    val stopLoad: () -> Unit = { repo.stopLoading() }
+    val backgroundLoad: () -> Unit = { repo.backgroundLoading() }
+    val resumeLoad: () -> Unit = { repo.resumeLoading() }
     fun focusContent() {
         when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
             DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { heroPlayFr.requestFocus() } }
