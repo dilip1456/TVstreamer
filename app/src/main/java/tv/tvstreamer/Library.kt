@@ -464,7 +464,7 @@ class Library(private val repo: Repo) {
     }
 
     /** One page, gently: a random gap first, at most one calm retry; null = stop (busy, not answering, cap, stopped). */
-    private suspend fun page(cat: String, p: Int): Stalker.VodPage? {
+    private suspend fun page(cat: String, p: Int, refresh: Boolean = false): Stalker.VodPage? {
         if (stopped) return null
         if (sessionPages >= SESSION_PAGES) { note = "Loaded enough for now ($SESSION_PAGES pages this session). More loads next time you open the app."; return null }
         if (repo.api.limiter.paused) { note = busyText(repo.api.limiter.pauseLeft()); return null }
@@ -475,7 +475,7 @@ class Library(private val repo: Repo) {
         repeat(2) { attempt ->
             try {
                 sessionPages++
-                return repo.api.vodPage(cat, p).also { if (note.startsWith("The portal")) note = "" }
+                return repo.api.vodPage(cat, p, fresh = p == 1 && !catNext.containsKey(cat), allowBig = !refresh).also { if (note.startsWith("The portal")) note = "" }
             } catch (e: CancellationException) { throw e
             } catch (e: PortalBusyException) { note = e.message ?: ""; return null
             } catch (e: Exception) {
@@ -534,7 +534,7 @@ class Library(private val repo: Repo) {
         var ok = false
         try {
             for (c in cats) {
-                val pg = page(c.id, 1) ?: break
+                val pg = page(c.id, 1, refresh = true) ?: break
                 ok = true; done++
                 val (next, add) = CatalogDisk.merge(all, pg.items, front = true)
                 if (add.isNotEmpty()) { publish(next, add); appendDisk(add) }

@@ -100,6 +100,17 @@ class LiveSource(
         return s
     }
 
+    /**
+     * Channels read so far, category by category (the fallback when the whole list could not be read in one request).
+     * Saved with time 0, so the next start still asks for the complete list.
+     */
+    fun savePartial(cats: List<Cat>, items: List<Item>) {
+        if (items.isEmpty()) return
+        val s = Snapshot(cats, items, 0L)
+        runCatching { disk.write(encode(s)) }
+        synchronized(lock) { snap = s; diskRead = true }
+    }
+
     companion object {
         fun encode(s: Snapshot): String =
             JSONObject().put("v", FORMAT).put("t", s.at).put("cats", catsJson(s.cats)).put("items", itemsJson(s.items)).toString()

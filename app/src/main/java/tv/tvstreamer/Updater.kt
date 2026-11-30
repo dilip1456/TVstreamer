@@ -95,6 +95,9 @@ object Updater {
         status = "Checking for updates…"
         val msg = try {
             withContext(Dispatchers.IO) { checkIo(ctx.applicationContext, store, manual) }
+        } catch (e: java.io.IOException) {
+            // No internet, or this network cannot resolve api.github.com: say nothing at start-up, a short note on a manual check
+            if (manual) "Can't reach the update server. Check the internet connection and try again." else ""
         } catch (e: Exception) {
             "Update error: ${e.message ?: e.javaClass.simpleName}"
         }

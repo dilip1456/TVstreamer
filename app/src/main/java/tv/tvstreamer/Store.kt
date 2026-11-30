@@ -517,6 +517,16 @@ class Store(ctx: Context) {
     fun cacheWriteSafe(name: String, text: String) { runCatching { SafeFile.write(File(dir, name), text) } }
     /** The previous good copy kept by [cacheWriteSafe]. */
     fun cacheReadBackup(name: String): String? = runCatching { SafeFile.readBackup(File(dir, name)) }.getOrNull()
+    /**
+     * 1.99.9: a second copy of the small caches (channel list, sort, guide) in shared storage next to config.json, so a
+     * reinstall (which wipes the app's own folder) does not mean downloading everything again. Only works where the app
+     * may write there (Android 9 and older with the storage permission); every call is silent when it cannot.
+     */
+    private val mirrorDir: File get() = File(Environment.getExternalStorageDirectory(), "TVStreamer/cache")
+    fun mirrorWrite(name: String, text: String) { runCatching { SafeFile.write(File(mirrorDir, name), text) } }
+    fun mirrorRead(name: String): String? =
+        runCatching { File(mirrorDir, name).takeIf { it.exists() }?.readText() }.getOrNull()
+    fun mirrorReadBackup(name: String): String? = runCatching { SafeFile.readBackup(File(mirrorDir, name)) }.getOrNull()
     fun cacheFile(name: String): File = File(dir, name)
     /** A folder in the app's cache (Android may clear it; everything there can be fetched again). */
     fun cacheDir(name: String): File = File(appCtx.cacheDir, name)

@@ -55,10 +55,20 @@ class MainActivity : ComponentActivity() {
     private var downAt = 0L
     private var longFired = false
 
+    /** Android 6 to 9 only: the saved settings and channel list copy in shared storage needs this (silent if refused). */
+    private fun askStorageOnce() {
+        if (android.os.Build.VERSION.SDK_INT !in 23..28) return
+        runCatching {
+            val perm = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+            if (checkSelfPermission(perm) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(perm), 41)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StartupTiming.markStart()
         repo = Repo(applicationContext)
+        askStorageOnce()
         Keys.init(repo.store)
         Cloud.init(applicationContext, repo)
         Theme.mode = repo.store.theme

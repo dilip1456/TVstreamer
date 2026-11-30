@@ -17,6 +17,8 @@ class Stalker(private val store: Store) {
     val limiter = RateLimiter(500)
     /** When to pause: only real rate limits (429 / Retry-After) get the long backoff; see [PortalGate]. */
     private val gate = PortalGate()
+    /** Whether the portal gives bigger catalog pages when asked (see [BigPages]); remembered on the device. */
+    private val bigPages = BigPages({ store.portal.trim() }, { store.cacheRead("bigpages.json") }, { store.cacheWrite("bigpages.json", it) })
     /** Only one portal request is in flight at a time, whoever asks (library, rows, details, player). */
     private val oneAtATime = Any()
     private var api = ""
@@ -209,18 +211,37 @@ class Stalker(private val store: Store) {
             is JSONArray -> js
             else -> JSONArray()
         }
-        return (0 until a.length()).mapNotNull { i ->
-            val o = a.optJSONObject(i) ?: return@mapNotNull null
-            // Best readable name of the portal's fields (many portals put only the number in "name")
-            val nm = ChannelTitle.pick(o.optString("name"), o.optString("o_name"), o.optString("xmltv_id"), o.optString("cmd"), o.optInt("number"))
-            val cmds = o.optJSONArray("cmds")?.let { a2 -> (0 until a2.length()).mapNotNull { a2.optJSONObject(it)?.optString("url") } }.orEmpty()
-            val cmd = o.optString("cmd").ifBlank { cmds.firstOrNull { it.isNotBlank() } ?: "" }
-            val chIds = o.optJSONArray("cmds")?.let { a2 -> (0 until a2.length()).mapNotNull { a2.optJSONObject(it)?.optString("ch_id")?.takeIf { x -> x.isNotBlank() } } }.orEmpty()
-            liveMeta[o.optString("id")] = LiveLink.Meta(cmds.filter { it.isNotBlank() }, o.optString("use_http_tmp_link") != "0", chIds)
-            Item("itv", o.optString("id"), nm.ifEmpty { o.optString("name") }, cmd,
-                o.optString("tv_genre_id"), o.optInt("number"), o.optInt("censored") == 1,
-                img = absUrl(o.optString("logo"), logoDir = true))
-        }
+        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(::liveItem) }
+    }
+
+    /** One channel row of get_all_channels / get_ordered_list (type=itv). */
+    private fun liveItem(o: JSONObject): Item {
+        // Best readable name of the portal's fields (many portals put only the number in "name")
+        val nm = ChannelTitle.pick(o.optString("name"), o.optString("o_name"), o.optString("xmltv_id"), o.optString("cmd"), o.optInt("number"))
+        val cmds = o.optJSONArray("cmds")?.let { a2 -> (0 until a2.length()).mapNotNull { a2.optJSONObject(it)?.optString("url") } }.orEmpty()
+        val cmd = o.optString("cmd").ifBlank { cmds.firstOrNull { it.isNotBlank() } ?: "" }
+        val chIds = o.optJSONArray("cmds")?.let { a2 -> (0 until a2.length()).mapNotNull { a2.optJSONObject(it)?.optString("ch_id")?.takeIf { x -> x.isNotBlank() } } }.orEmpty()
+        liveMeta[o.optString("id")] = LiveLink.Meta(cmds.filter { it.isNotBlank() }, o.optString("use_http_tmp_link") != "0", chIds)
+        return Item("itv", o.optString("id"), nm.ifEmpty { o.optString("name") }, cmd,
+            o.optString("tv_genre_id"), o.optInt("number"), o.optInt("censored") == 1,
+            img = absUrl(o.optString("logo"), logoDir = true))
+    }
+
+    /** One page of one category's channels (the slow way, used only when the whole list could not be read in one request). */
+    class LivePage(val items: List<Item>, val total: Int, val per: Int) {
+        val pages: Int get() = if (total <= 0 || per <= 0) 1 else (total + per - 1) / per
+    }
+
+    fun liveCatPage(genre: String, page: Int): LivePage {
+        val big = bigPages.ask("itv:$genre", page, fresh = page == 1)
+        var q = "type=itv&action=get_ordered_list&genre=${enc(genre)}&p=$page&sortby=number"
+        if (big) q += "&per_page=$BIG_PAGE&items_per_page=$BIG_PAGE"
+        val js = call(q).optJSONObject("js") ?: return LivePage(emptyList(), 0, 14)
+        val a = js.optJSONArray("data") ?: JSONArray()
+        val total = js.optInt("total_items")
+        val own = js.optInt("max_page_items", 14)
+        if (big) bigPages.learn("itv:$genre", a.length(), own, total)
+        return LivePage((0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::liveItem) }, total, maxOf(own, a.length()).coerceAtLeast(1))
     }
 
     private fun intList(a: JSONArray?): List<Int> =
@@ -263,14 +284,17 @@ class Stalker(private val store: Store) {
     }
 
     /** One page; category "*" means all. Asks for big pages (portals that honour it answer with fewer requests). */
-    fun vodPage(cat: String, page: Int, search: String = "", big: Boolean = false): VodPage {
+    fun vodPage(cat: String, page: Int, search: String = "", fresh: Boolean = false, allowBig: Boolean = true): VodPage {
+        val big = search.isEmpty() && bigPages.ask(cat, page, fresh, allowBig)
         var q = "type=vod&action=get_ordered_list&category=${enc(cat)}&p=$page&sortby=added"
         if (big) q += "&per_page=$BIG_PAGE&items_per_page=$BIG_PAGE"
         if (search.isNotEmpty()) q += "&search=${enc(search)}"
         val js = call(q).optJSONObject("js") ?: return VodPage(emptyList(), 0, 14)
         val a = js.optJSONArray("data") ?: JSONArray()
         val total = js.optInt("total_items")
-        val per = maxOf(js.optInt("max_page_items", 14), a.length()).coerceAtLeast(1)
+        val own = js.optInt("max_page_items", 14)
+        if (big) bigPages.learn(cat, a.length(), own, total)
+        val per = maxOf(own, a.length()).coerceAtLeast(1)
         val items = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { vodItem(it, cat) }
         return VodPage(items, total, per)
     }

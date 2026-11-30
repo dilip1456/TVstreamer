@@ -232,6 +232,10 @@ class EpgLoader(private val fetch: (String) -> Map<String, List<Prog>>, private 
     /** Channels the guide could not be read for (so their row says so instead of "Loading" forever). */
     private val noGuide = mutableStateMapOf<String, Boolean>()
     @Volatile private var bulkNext = 0L
+    /** The all-channels answer worked, so channels it left out are not asked for one by one (a few at most per screen). */
+    @Volatile private var bulkWorked = false
+    @Volatile private var singleBudget = Int.MAX_VALUE
+    @Volatile private var priority: Set<String> = emptySet()
 
     /** Guide line state of a channel row: it has an answer, is still being fetched, or has none. */
     fun line(id: String): Epg.Line = when {
@@ -273,16 +277,18 @@ class EpgLoader(private val fetch: (String) -> Map<String, List<Prog>>, private 
             restore()
             if (!immediate) delay(Epg.DEBOUNCE_MS)
             wanted = ids.distinct().take(MAX_WANTED)
+            singleBudget = if (bulkWorked) SINGLES_AFTER_BULK else Int.MAX_VALUE
             start()
         }
     }
 
     /** Fetch one channel soon (the player's channel), ahead of the list. */
-    fun wantFirst(id: String) { restore(); wanted = (listOf(id) + wanted).distinct().take(MAX_WANTED); start() }
+    fun wantFirst(id: String) { restore(); priority = setOf(id); wanted = (listOf(id) + wanted).distinct().take(MAX_WANTED); start() }
 
     /** While watching: the playing channel first, then its neighbours (zapping shows now / next at once). */
     fun watching(id: String, neighbours: List<String>) {
         restore()
+        priority = (listOf(id) + neighbours).toSet()
         wanted = (listOf(id) + neighbours + wanted).distinct().take(MAX_WANTED)
         dayWanted = listOf(id)
         start()
@@ -302,15 +308,23 @@ class EpgLoader(private val fetch: (String) -> Map<String, List<Prog>>, private 
                 // One request for every channel first; the one-by-one fetch only fills what it did not cover
                 val needBulk = dayId == null && fetchBulk != null && t >= bulkNext && Epg.pick(wanted, guide, failed, t) != null
                 val id = dayId ?: (if (needBulk) BULK else Epg.pick(wanted, guide, failed, t) ?: break)
+                if (dayId == null && !needBulk && bulkWorked && id !in priority) {
+                    if (singleBudget <= 0) {
+                        for (w in wanted) if (guide[w] == null && w !in priority) noGuide[w] = true
+                        break
+                    }
+                }
                 val wait = maxOf(Epg.GAP_MS - (t - last), pausedUntil - t)
                 if (wait > 0) { delay(wait); continue }
                 if (linkBusy()) { delay(400); continue }
                 last = clock()
+                if (dayId == null && !needBulk && bulkWorked && id !in priority) singleBudget--
                 if (needBulk) {
                     try {
                         val now = clock()
                         val got = Epg.bulkTrim(fetchBulk!!(), now)
                         bulkNext = now + if (got.isEmpty()) Epg.BULK_UNSUPPORTED_MS else Epg.BULK_TTL_MS
+                        if (got.isNotEmpty()) bulkWorked = true
                         val add = HashMap<String, Epg.Entry>()
                         for ((k, v) in got) if (guide[k]?.day != true) add[k] = Epg.merge(guide[k], Epg.Entry(now, v), now)
                         if (add.isNotEmpty()) { guide.putAll(add); noGuide.clear(); scheduleSave() }
@@ -339,5 +353,5 @@ class EpgLoader(private val fetch: (String) -> Map<String, List<Prog>>, private 
         }
     }
 
-    companion object { const val MAX_WANTED = 40; private const val BULK = "\u0000bulk" }
+    companion object { const val MAX_WANTED = 40; private const val BULK = "\u0000bulk"; const val SINGLES_AFTER_BULK = 3 }
 }

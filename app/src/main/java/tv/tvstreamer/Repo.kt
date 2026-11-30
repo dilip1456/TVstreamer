@@ -153,6 +153,8 @@ class Repo(private val ctx: Context) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // Portal refresh failed but the saved list is on screen; stay quiet instead of saying Offline
             status = if (channels.isEmpty()) LiveStatus.FAILED + (e.message ?: e.javaClass.simpleName) else ""
+            // Nothing saved and the one big request failed: read the channels category by category instead
+            if (channels.isEmpty() && liveCats.isNotEmpty() && !liveStopped) loadLiveByCategory()
         }
         if (needVod && !liveStopped) try {
             val vc = api.vodCats()
@@ -182,6 +184,43 @@ class Repo(private val ctx: Context) {
         if (channels.isEmpty()) status = "Downloading channel list… (${step.label})"
     }
 
+    /**
+     * Fallback when the whole channel list could not be read in one request and nothing is saved: category by category,
+     * in the portal's order, gently (the portal limiter spaces the requests). Channels appear as they arrive, so the
+     * list fills in instead of waiting; Stop ends it. What was read is kept (the next start asks for the full list again).
+     */
+    private suspend fun loadLiveByCategory() {
+        val cats = liveCats
+        val acc = ArrayList<Item>()
+        val seen = HashSet<String>()
+        var lastShown = 0L
+        fun show() { val l = acc.toList(); rawSource = l; setLive(cats, l); if (status.startsWith(LiveStatus.FAILED)) status = "" }
+        liveFetching = true
+        try {
+            for ((ci, c) in cats.withIndex()) {
+                liveStep = "reading channels, category ${ci + 1} of ${cats.size}"
+                var p = 1
+                var pages = 1
+                while (p <= pages && p <= 400) {
+                    if (liveStopped) return
+                    val pg = try { api.liveCatPage(c.id, p) }
+                        catch (e: PortalBusyException) { return }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { break }
+                    pages = pg.pages
+                    if (pg.items.isEmpty()) break
+                    for (i in pg.items) if (seen.add(i.key)) acc += i
+                    p++
+                    val now = System.currentTimeMillis()
+                    if (now - lastShown > 2_500) { lastShown = now; show() }
+                }
+            }
+        } finally {
+            liveFetching = false; liveStep = ""
+            if (acc.isNotEmpty()) { show(); live.savePartial(cats, acc.toList()) }
+        }
+    }
+
     /** Stop waiting for the channel list. The request is not cut off: it finishes, is saved, and Resume picks it up. */
     fun stopLive() {
         liveStopped = true
@@ -205,9 +244,9 @@ class Repo(private val ctx: Context) {
             override fun channels() = api.channels()
         },
         object : LiveDisk {
-            override fun read() = store.cacheRead("live.json")
-            override fun write(text: String) = store.cacheWriteSafe("live.json", text)
-            override fun readBackup() = store.cacheReadBackup("live.json")
+            override fun read() = store.cacheRead("live.json") ?: store.mirrorRead("live.json")
+            override fun write(text: String) { store.cacheWriteSafe("live.json", text); store.mirrorWrite("live.json", text) }
+            override fun readBackup() = store.cacheReadBackup("live.json") ?: store.mirrorReadBackup("live.json")
         })
     private val localLock = Any()
     @Volatile private var localShown = false
