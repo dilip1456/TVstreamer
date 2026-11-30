@@ -339,47 +339,11 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
             addAll(coreShelves.filter { it.key !in skip && it.key !in headIds })
         }
     }
-    // Hero: newest / recently added titles (not last watched). Featured (non-history rows) only when none match.
-    // Cached slides are checked against the same rules as fresh ones (adult, hidden category / title)
-    val diskHero = remember(mode, showAdult, catalogHideSig) {
-        HeroCache.load(repo.store, mode).filter {
-            repo.listOk(it.show.locked) && "vod:${it.show.cat}" !in repo.hidden && "title:${it.show.key}" !in repo.hidden
-        }
-    }
-    val picks by produceState(heroMemo[memoKey] ?: diskHero, tick, contVer, mode, showAdult, lib.version, catalogHideSig) {
-        val computed = withContext(Dispatchers.Default) { safely { heroPicks(repo, mode) } ?: emptyList() }
-        val hasHistory = repo.store.history().isNotEmpty() || repo.store.continueList().isNotEmpty()
-        when {
-            computed.isNotEmpty() -> {
-                value = computed
-                heroMemo[memoKey] = computed
-                HeroCache.save(repo.store, mode, computed)
-                StartupTiming.log("hero", "${computed.size} slides")
-            }
-            !hasHistory -> {
-                value = emptyList()
-                heroMemo[memoKey] = emptyList()
-                HeroCache.save(repo.store, mode, emptyList())
-            }
-            !lib.hasData && value.isNotEmpty() -> { /* keep the cached banner until the catalog is on disk */ }
-            else -> { value = emptyList(); heroMemo[memoKey] = emptyList() }
-        }
-    }
-    val featured = remember(shelves) {
-        val skip = setOf("cont", "fav", "favc", "recent", "ai")
-        shelves.asSequence().filter { it.key !in skip && !it.key.startsWith("wl:") && (it.cat != null || it.pool != null) }.flatMap { it.items.asSequence() }.firstOrNull { it.img.isNotEmpty() && repo.listOk(it.locked) }
-            ?: shelves.asSequence().filter { it.key !in skip && !it.key.startsWith("wl:") }.flatMap { it.items.asSequence() }.firstOrNull { it.kind == "vod" && it.img.isNotEmpty() }
-    }
-    val slides = picks  // no featured fallback after history is cleared
+    // No hero banner: Home, Movies and Series open straight on the rows (Continue watching, My List, Suggested, then
+    // every row). The slide list stays as an always-empty value so the unused banner code below never shows.
+    val slides: List<HeroPick> = remember { emptyList() }
     var heroIx by remember(mode) { mutableIntStateOf(0) }
-    LaunchedEffect(slides.firstOrNull()?.show?.key, slides.size) { heroIx = 0 }
     var heroTouched by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(slides.size) {
-        while (true) {
-            delay(HeroOrder.ROTATE_MS)
-            if (HeroOrder.shouldRotate(slides.size, System.currentTimeMillis(), heroTouched)) heroIx = HeroOrder.next(heroIx, slides.size)
-        }
-    }
     val heroPick = slides.getOrNull(heroIx.coerceIn(0, (slides.size - 1).coerceAtLeast(0)))
     val hero = heroPick?.show
 
