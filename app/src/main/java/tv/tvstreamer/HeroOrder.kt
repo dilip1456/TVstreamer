@@ -23,13 +23,25 @@ object HeroOrder {
         ok: (T) -> Boolean = { true },
         max: Int = MAX
     ): List<T> {
+        // One pass, keep at most [max] dated + [max] undated: avoid sorting tens of thousands of titles
         val seen = HashSet<String>()
-        return items.asSequence()
-            .filter { ok(it) && key(it) !in excludeKeys }
-            .sortedWith(compareBy<T> { if (addedMs(it) > 0) 0 else 1 }.thenByDescending { addedMs(it) })
-            .filter { seen.add(key(it)) }
-            .take(max)
-            .toList()
+        val dated = ArrayList<Pair<Long, T>>(max + 1)
+        val undated = ArrayList<T>(max)
+        for (item in items) {
+            if (!ok(item)) continue
+            val k = key(item)
+            if (k in excludeKeys || !seen.add(k)) continue
+            val t = addedMs(item)
+            if (t > 0) {
+                dated.add(t to item)
+                if (dated.size > max) {
+                    dated.sortByDescending { it.first }
+                    dated.removeAt(dated.lastIndex)
+                }
+            } else if (undated.size < max) undated.add(item)
+        }
+        if (dated.size > 1) dated.sortByDescending { it.first }
+        return (dated.map { it.second } + undated).take(max)
     }
 
     /** One key per title: episodes of a series collapse to the show. */

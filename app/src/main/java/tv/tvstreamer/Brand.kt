@@ -187,8 +187,21 @@ fun EmptyState(title: String, message: String = "", modifier: Modifier = Modifie
  * a real progress bar (determinate when a total is known) and the existing Stop button.
  */
 @Composable
-fun FirstLoadPanel(state: FirstLoad.State, onStop: () -> Unit, modifier: Modifier = Modifier, onResume: (() -> Unit)? = null) {
-    if (!state.visible) return
+fun FirstLoadPanel(state: FirstLoad.State, onStop: () -> Unit, modifier: Modifier = Modifier, onResume: (() -> Unit)? = null,
+                  onBackground: (() -> Unit)? = null, progress: LoadProgress.State? = null) {
+    val panel = progress ?: LoadProgress.State(panel = state.visible, title = state.title, message = state.message,
+        detail = state.detail, fraction = state.fraction, canStop = state.canStop, canBackground = onBackground != null && state.canStop,
+        stopped = state.stopped)
+    if (!state.visible && progress?.panel != true) return
+    if (progress != null && !progress.panel) return
+    LoadPanel(panel, onStop, modifier, onResume, onBackground)
+}
+
+/** Blocking loading card: progress, Stop, Load in Background / Resume. The first button is focusable. */
+@Composable
+fun LoadPanel(state: LoadProgress.State, onStop: () -> Unit, modifier: Modifier = Modifier, onResume: (() -> Unit)? = null,
+              onBackground: (() -> Unit)? = null) {
+    if (!state.panel) return
     Column(modifier.padding(vertical = Layout.L), verticalArrangement = Arrangement.spacedBy(Layout.S)) {
         BrandLoading(state.title, Modifier)
         if (state.message.isNotEmpty()) Text(state.message, color = Pal.Dim, fontSize = Ts.ROW.sp, maxLines = 3, modifier = Modifier.widthIn(max = 640.dp))
@@ -204,7 +217,10 @@ fun FirstLoadPanel(state: FirstLoad.State, onStop: () -> Unit, modifier: Modifie
             trackColor = Pal.Dim.copy(alpha = 0.3f)
         )
         if (state.detail.isNotEmpty()) Text(state.detail, color = Pal.Text2, fontSize = Ts.SECONDARY.sp, maxLines = 2)
-        if (state.canStop) Box(Modifier.padding(top = Layout.XS)) { PillButton("Stop", onStop, primary = true, size = Ts.HEAD) }
-        else if (state.stopped && onResume != null) Box(Modifier.padding(top = Layout.XS)) { PillButton("Resume", onResume, primary = true, size = Ts.HEAD) }
+        Row(Modifier.padding(top = Layout.XS), horizontalArrangement = Arrangement.spacedBy(Layout.S), verticalAlignment = Alignment.CenterVertically) {
+            if (state.canStop) PillButton(LoadProgress.STOP, onStop, primary = true, size = Ts.HEAD)
+            if (state.canBackground && onBackground != null) PillButton(LoadProgress.BACKGROUND, onBackground, size = Ts.HEAD)
+            if (state.stopped && onResume != null) PillButton(LoadProgress.RESUME, onResume, primary = true, size = Ts.HEAD)
+        }
     }
 }

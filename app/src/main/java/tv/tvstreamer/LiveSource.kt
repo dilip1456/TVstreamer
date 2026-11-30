@@ -84,10 +84,11 @@ class LiveSource(
      * about to run (1.73: shown while there is no saved list). Never holds [lock] while the portal is asked, so the
      * saved list stays readable while a refresh hangs.
      */
-    fun fetch(step: (Step) -> Unit = {}): Snapshot {
+    fun fetch(step: (Step) -> Unit = {}, onCats: (List<Cat>) -> Unit = {}): Snapshot {
         val old = local()
         step(Step.CATEGORIES)
         val lc = portal.liveCats()
+        runCatching { onCats(lc) }
         step(Step.CHANNELS)
         val ch = portal.channels()
         if (ch.isEmpty()) throw EmptyChannelListException()
@@ -148,6 +149,25 @@ class LiveModel(
 
     companion object {
         val EMPTY = LiveModel(null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyMap())
+
+        /**
+         * Cheap first layout: group by portal category only, no type/language index.
+         * Used so Live TV can show whatever is already loaded while the full model is worked out.
+         */
+        fun preview(i: LiveInputs): LiveModel {
+            val cats = visibleCats(i.cats, i.catOrder, i.hidden)
+            val catIds = cats.mapTo(HashSet()) { it.id }
+            val catTitle = i.cats.associate { it.id to it.title }
+            val base = i.channels.filter { it.cat in catIds && AdultContent.listOk(it.locked, i.showAdult) }
+            val rows = base.map { ch ->
+                val title = catTitle[ch.cat].orEmpty().ifEmpty { "Other" }
+                LiveModes.Row(ch, on = true, type = title, sub = title)
+            }
+            val tree = if (rows.isNotEmpty()) LiveModes.tree(rows, i.hidden, i.view)
+            else cats.map { c -> LiveModes.Node("itv:${c.id}", c.title, c.title, 0, "itv:${c.id}" in i.hidden) }
+            val sections = LiveModes.sections(rows, emptyMap(), catTitle, cats.map { it.id })
+            return LiveModel(i, base, rows, tree, sections, emptyList(), catTitle)
+        }
 
         /** Categories in the user's order, hidden ones left out (same rule as Repo.visibleLive). */
         fun visibleCats(cats: List<Cat>, order: List<String>, hidden: Set<String>): List<Cat> {

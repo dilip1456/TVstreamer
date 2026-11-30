@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StartupTiming.markStart()
         repo = Repo(applicationContext)
         Keys.init(repo.store)
         Cloud.init(applicationContext, repo)
@@ -191,6 +192,7 @@ fun App(repo: Repo) {
     val shownBefore = remember { arrayOf<Screen>(Screen.Home) }   // plain holder: no extra recomposition
     LaunchedEffect(Unit) {
         repo.load()
+        StartupTiming.log("local+load", "channels=${repo.channels.size} titles=${repo.lib.size}")
         val msg = Updater.onLaunch(ctx, repo.store)
         if (msg.isNotEmpty() && !msg.startsWith("Up to date")) repo.status = msg
     }

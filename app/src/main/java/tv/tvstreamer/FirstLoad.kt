@@ -57,6 +57,7 @@ object FirstLoad {
                 catalogStopped = catalogStopped,
                 localReading = localReading,
                 liveStatus = liveStatus,
+                liveFetching = liveFetching,
             )
         }
         // Home: hide once the catalog has something to show; otherwise cover empty rows while work is in flight.
@@ -79,6 +80,7 @@ object FirstLoad {
             catalogStopped = catalogStopped,
             localReading = localReading,
             liveStatus = liveStatus,
+            liveFetching = liveFetching,
         )
     }
 
@@ -92,8 +94,9 @@ object FirstLoad {
         catalogStopped: Boolean,
         localReading: Boolean,
         liveStatus: String,
+        liveFetching: Boolean = false,
     ): State {
-        val stopped = catalogStopped && !catalogLoading
+        val stopped = catalogStopped && !catalogLoading && !liveFetching
         return State(
             visible = true,
             title = title,
@@ -102,7 +105,7 @@ object FirstLoad {
             else FIRST_LOAD_HINT,
             fraction = fraction(catalogDone, catalogTotal),
             detail = detail(channels, catalogDone, catalogTotal, catalogSize, localReading, liveStatus, catalogLoading, stopped),
-            canStop = catalogLoading && !catalogStopped,
+            canStop = (catalogLoading && !catalogStopped) || liveFetching,
             stopped = stopped,
         )
     }

@@ -107,6 +107,8 @@ class Library(private val repo: Repo) {
     var done by mutableIntStateOf(0)
     var total by mutableIntStateOf(0)
     var note by mutableStateOf("")
+    /** Category currently being fetched, for the progress line. */
+    var loadingCat by mutableStateOf("")
     /** Stop pressed: nothing is fetched in the background until Resume / Refresh. */
     var stopped by mutableStateOf(false)
         private set
@@ -427,7 +429,7 @@ class Library(private val repo: Repo) {
                     if (stopped) return@withLock
                     coroutineScope { current = launch { f() }; current?.join() }
                 }
-            } finally { queued.remove(key); loading = false }
+            } finally { queued.remove(key); loading = false; loadingCat = "" }
         }
     }
 
@@ -488,6 +490,7 @@ class Library(private val repo: Repo) {
     private suspend fun fetchCat(id: String, front: Boolean): Boolean {
         if (id in catEnd) return true
         loading = true
+        loadingCat = catOf(id)?.title.orEmpty()
         val p = catNext[id] ?: 1
         val pg = page(id, p) ?: return false
         val (next, add) = CatalogDisk.merge(all, pg.items, front = front)

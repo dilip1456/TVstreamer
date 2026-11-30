@@ -103,9 +103,10 @@ object LiveFetch {
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
     suspend fun run(live: LiveSource, stepMs: Long = STEP_MS, listMs: Long = LIST_MS,
+                    onCats: (List<Cat>) -> Unit = {},
                     onStep: (LiveSource.Step) -> Unit = {}): LiveSource.Snapshot {
         val cur = java.util.concurrent.atomic.AtomicReference<Pair<LiveSource.Step, Long>?>(null)
-        val job = scope.async { live.fetch { s -> cur.set(s to System.nanoTime()); runCatching { onStep(s) } } }
+        val job = scope.async { live.fetch({ s -> cur.set(s to System.nanoTime()); runCatching { onStep(s) } }, onCats) }
         while (!job.isCompleted) {
             val c = cur.get()
             if (c != null) {

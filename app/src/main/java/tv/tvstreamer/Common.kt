@@ -277,10 +277,10 @@ fun CinematicWash(modifier: Modifier = Modifier) {
     )
 }
 
-/** One motion language for focus and transitions. Scroll is a 280 ms ease; focus scale / glow uses a spring. */
+/** One motion language for focus and transitions. Scroll is a 220 ms ease; focus scale / glow uses a spring. */
 object Motion {
     const val MS = 180
-    const val SCROLL_MS = 280
+    const val SCROLL_MS = 220
     fun <T> spec(): androidx.compose.animation.core.TweenSpec<T> = tween(MS, easing = FastOutSlowInEasing)
     fun <T> scrollSpec(): AnimationSpec<T> = tween(SCROLL_MS, easing = FastOutSlowInEasing)
     fun <T> focusSpec(): AnimationSpec<T> = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
@@ -378,7 +378,7 @@ object Images {
  * and stays when the portal has no image or the image fails.
  */
 @Composable
-fun Poster(url: String, title: String, modifier: Modifier = Modifier, fit: ContentScale = ContentScale.Crop, initialsSize: Int = 26) {
+fun Poster(url: String, title: String, modifier: Modifier = Modifier, fit: ContentScale = ContentScale.Crop, initialsSize: Int = 26, decode: Int = 0) {
     val ctx = LocalContext.current
     val hue = ((title.hashCode() and 0x7FFFFFFF) % 360).toFloat()
     Box(
@@ -390,7 +390,11 @@ fun Poster(url: String, title: String, modifier: Modifier = Modifier, fit: Conte
             color = Pal.Text.copy(alpha = 0.8f), fontSize = initialsSize.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
         )
         if (url.isNotBlank()) {
-            val req = remember(url) { ImageRequest.Builder(ctx).data(url).crossfade(150).build() }  // short fade: less work per D-pad step on TV
+            val req = remember(url, decode) {
+                ImageRequest.Builder(ctx).data(url).crossfade(150).also { b ->
+                    if (decode > 0) b.size(decode)
+                }.build()
+            }
             AsyncImage(model = req, imageLoader = Images.get(ctx), contentDescription = title,
                 contentScale = fit, modifier = Modifier.fillMaxSize())
         }

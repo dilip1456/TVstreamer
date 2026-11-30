@@ -58,6 +58,8 @@ object AppUi {
     var phoneNav by mutableStateOf(false)
     /** Bumped each time the search overlay closes, so the screen can put focus back where search was opened. */
     var searchClosed by mutableIntStateOf(0)
+    /** Stop / Load in Background while channels or the catalog are fetched (1.99.8). */
+    var loadMode by mutableStateOf(LoadProgress.Mode.AUTO)
 }
 
 /** Material icon paths (Apache 2.0) for the bottom bar. */

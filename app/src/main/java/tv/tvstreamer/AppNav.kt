@@ -100,7 +100,7 @@ fun topTabs(go: (Screen) -> Unit, onSearch: () -> Unit): List<TopTab> = listOf(
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, onProfile: () -> Unit, modifier: Modifier = Modifier,
-              tabModifier: (String) -> Modifier = { Modifier }) {
+              pill: String = "", onDown: (() -> Unit)? = null, tabModifier: (String) -> Modifier = { Modifier }) {
     val count = tabs.size + 1
     val frs = remember(count) { List(count) { FocusRequester() } }
     var ix by remember { mutableIntStateOf(-1) }
@@ -111,10 +111,10 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
             .menuRow({ ix }, { count }, onLeftEdge = onOpenRail?.let { open -> {
                 SideMenu.rememberContent(frs.getOrNull(ix) ?: frs.getOrNull(0))
                 open()
-            } }) { n ->
+            } }, onMove = { n ->
                 ix = n
                 runCatching { frs.getOrNull(n)?.requestFocus() }
-            }
+            }, onDown = onDown)
             .onFocusChanged { if (!it.hasFocus) ix = -1 }
             .focusRestorer(),
         contentAlignment = Alignment.Center
@@ -127,8 +127,16 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
                     selected = t.key == current, icon = t.icon)
             }
         }
-        Box(Modifier.align(Alignment.CenterEnd).focusRequester(frs[tabs.size])
-            .onFocusChanged { if (it.hasFocus) ix = tabs.size }) { AvatarButton(onProfile) }
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (pill.isNotEmpty()) {
+                Text(pill, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1,
+                    modifier = Modifier.widthIn(max = 220.dp))
+            }
+            Box(Modifier.focusRequester(frs[tabs.size]).onFocusChanged { if (it.hasFocus) ix = tabs.size }) {
+                AvatarButton(onProfile)
+            }
+        }
     }
 }
 

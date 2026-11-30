@@ -340,9 +340,25 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         }
     }
     // Hero: newest / recently added titles (not last watched). Featured (non-history rows) only when none match.
-    val picks by produceState(heroMemo[memoKey] ?: emptyList(), tick, contVer, mode, showAdult, lib.version, catalogHideSig) {
-        value = withContext(Dispatchers.Default) { safely { heroPicks(repo, mode) } ?: emptyList() }
-        heroMemo[memoKey] = value
+    val diskHero = remember(mode) { HeroCache.load(repo.store, mode) }
+    val picks by produceState(heroMemo[memoKey] ?: diskHero, tick, contVer, mode, showAdult, lib.version, catalogHideSig) {
+        val computed = withContext(Dispatchers.Default) { safely { heroPicks(repo, mode) } ?: emptyList() }
+        val hasHistory = repo.store.history().isNotEmpty() || repo.store.continueList().isNotEmpty()
+        when {
+            computed.isNotEmpty() -> {
+                value = computed
+                heroMemo[memoKey] = computed
+                HeroCache.save(repo.store, mode, computed)
+                StartupTiming.log("hero", "${computed.size} slides")
+            }
+            !hasHistory -> {
+                value = emptyList()
+                heroMemo[memoKey] = emptyList()
+                HeroCache.save(repo.store, mode, emptyList())
+            }
+            !lib.hasData && value.isNotEmpty() -> { /* keep the cached banner until the catalog is on disk */ }
+            else -> { value = emptyList(); heroMemo[memoKey] = emptyList() }
+        }
     }
     val featured = remember(shelves) {
         val skip = setOf("cont", "fav", "favc", "recent", "ai")
@@ -370,6 +386,10 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val screenKey = "cat:$mode"
     val heroFr = remember { FocusRequester() }
     val navFr = remember { FocusRequester() }
+    val placeholderFr = remember { FocusRequester() }
+    val firstRowFr = remember { FocusRequester() }
+    var placeholderFocused by remember { mutableStateOf(false) }
+    var topBarFocused by remember { mutableStateOf(false) }
     // TV side menu: Left on a row's first card (or the hero's Play button) opens the overlay menu
     val railOn = !AppUi.phoneNav
     val heroPlayFr = remember { FocusRequester() }
@@ -383,13 +403,26 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
             delay(250); if (repo.lastFocus[screenKey] == "search") runCatching { searchFr.requestFocus() }
         }
     }
-    // Focus the banner once when it first appears (not on every slide change)
-    LaunchedEffect(hero != null) {
+    // Focus content (hero, first row, or the loading placeholder), not the top bar, so Down is never trapped.
+    // When real content appears, move from the placeholder only if it still has focus.
+    LaunchedEffect(hero != null, shelvesShown.isNotEmpty()) {
+        if (!isTv) return@LaunchedEffect
         val lf = repo.lastFocus[screenKey]
-        if (isTv && (lf == null || lf == "hero")) {
-            delay(150)
-            if (hero != null) runCatching { heroFr.requestFocus() }.onFailure { runCatching { navFr.requestFocus() } }
-            else runCatching { navFr.requestFocus() }
+        if (lf == "nav" || lf == "search" || topBarFocused) return@LaunchedEffect
+        if (DownFocus.shouldMoveToContent(placeholderFocused, topBarFocused)) {
+            when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
+                DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { heroPlayFr.requestFocus() } }
+                DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
+                DownFocus.Target.PLACEHOLDER -> {}
+            }
+            return@LaunchedEffect
+        }
+        if (lf == null || lf == "hero") {
+            when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
+                DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { placeholderFr.requestFocus() } }
+                DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
+                DownFocus.Target.PLACEHOLDER -> runCatching { placeholderFr.requestFocus() }
+            }
         }
     }
 
@@ -397,7 +430,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
 
     val hPad = if (isTv) 48.dp else 14.dp
     val state = remember(mode) { repo.listStates.getOrPut(screenKey) { LazyListState() } }
-    var topBarFocused by remember { mutableStateOf(false) }
     val topBarVisible by remember { derivedStateOf { TvChrome.topBarVisible(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, topBarFocused) } }
     val railOnTv = isTv && railOn
     val firstLoad = FirstLoad.of(
@@ -415,6 +447,39 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         catalogSize = lib.size,
         catalogStopped = lib.stopped,
     )
+    val loadDetail = buildList {
+        if (lib.loading) {
+            if (lib.total > 0) add("Page %,d of %,d".format(lib.done, lib.total))
+            if (lib.size > 0) add("%,d titles".format(lib.size))
+            if (lib.loadingCat.isNotEmpty()) add(lib.loadingCat)
+        }
+        if (repo.liveFetching) {
+            add(repo.liveStep.ifEmpty { "Downloading channel list" }.replaceFirstChar { it.uppercase() })
+            if (repo.channels.isNotEmpty()) add("%,d channels".format(repo.channels.size))
+            else if (repo.liveCats.isNotEmpty()) add("%,d categories".format(repo.liveCats.size))
+        }
+        if (isEmpty() && firstLoad.detail.isNotEmpty()) add(firstLoad.detail)
+    }.joinToString(" · ")
+    val load = LoadProgress.of(
+        emptyList = shelvesShown.isEmpty() && hero == null,
+        loading = LoadProgress.inFlight(repo.liveFetching, lib.loading),
+        stopped = (lib.stopped && !lib.loading) || (repo.liveStopped && !repo.liveFetching),
+        title = firstLoad.title.ifEmpty { if (lib.loading) FirstLoad.TITLE_LIBRARY else FirstLoad.TITLE_CHANNELS },
+        message = firstLoad.message.ifEmpty { FirstLoad.FIRST_LOAD_HINT },
+        detail = loadDetail,
+        fraction = firstLoad.fraction,
+        mode = AppUi.loadMode,
+    )
+    val stopLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.STOPPED; lib.stop(); repo.stopLive() }
+    val backgroundLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.BACKGROUND }
+    val resumeLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.AUTO; lib.resume(); repo.resumeLive() }
+    fun focusContent() {
+        when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
+            DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { heroPlayFr.requestFocus() } }
+            DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
+            DownFocus.Target.PLACEHOLDER -> runCatching { placeholderFr.requestFocus() }
+        }
+    }
     // Back: close the rail if it has focus, else scroll to the top and focus this tab's menu item, then ask before exit.
     var pendingTop by remember { mutableStateOf(false) }
     val focusTop: () -> Unit = {
@@ -509,15 +574,33 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     onUp = { runCatching { navFr.requestFocus() }.onFailure { focusTop() } },
                     onOpenMenu = if (railOnTv) ({ SideMenu.open(heroPlayFr) }) else null)
             }
-            // Cached titles must never be hidden behind a spinner; the first-load panel only when nothing is saved yet
-            if (firstLoad.visible && shelves.isEmpty()) item(key = "empty") {
-                FirstLoadPanel(firstLoad, onStop = { lib.stop() }, Modifier.padding(hPad), onResume = { lib.resume() })
-            } else if (shelves.isEmpty() && repo.status.isEmpty() && !(lib.hasData && !shelvesReady)) item(key = "empty") {
-                val emptyMsg = when {
-                    tabbed && !langs.isNullOrEmpty() -> "Nothing found for these languages yet. Try Refresh or pick more languages."
-                    else -> "Open Catalog Selector from Options or Settings to choose what to show."
+            // A focusable target so Down from the top bar always has somewhere to go, even while rows are building.
+            if (hero == null) item(key = "content-anchor") {
+                val anchor = Modifier.focusRequester(placeholderFr).focusable()
+                    .onFocusChanged { placeholderFocused = it.isFocused }
+                    .onKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { focusTop(); true } else false
+                    }
+                when {
+                    load.panel || firstLoad.visible -> FirstLoadPanel(firstLoad, stopLoad, Modifier.padding(hPad).then(anchor),
+                        onResume = resumeLoad, onBackground = backgroundLoad, progress = load)
+                    shelvesShown.isEmpty() && (lib.loading || !shelvesReady || repo.liveFetching) -> {
+                        Column(anchor.padding(hPad)) {
+                            repeat(2) {
+                                Box(Modifier.fillMaxWidth().height(if (isTv) 140.dp else 100.dp).padding(bottom = 12.dp)
+                                    .clip(RoundedCornerShape(Radii.poster)).shimmer())
+                            }
+                        }
+                    }
+                    shelvesShown.isEmpty() && repo.status.isEmpty() && !(lib.hasData && !shelvesReady) -> {
+                        val emptyMsg = when {
+                            tabbed && !langs.isNullOrEmpty() -> "Nothing found for these languages yet. Try Refresh or pick more languages."
+                            else -> "Open Catalog Selector from Options or Settings to choose what to show."
+                        }
+                        EmptyState("Nothing here yet", emptyMsg, Modifier.padding(horizontal = hPad).then(anchor))
+                    }
+                    else -> Box(anchor.fillMaxWidth().height(1.dp))
                 }
-                EmptyState("Nothing here yet", emptyMsg, Modifier.padding(horizontal = hPad))
             }
             items(shelvesShown, key = { it.key }) { shelf ->
                 // Lazy: a category's items are requested only when its row is composed (scrolled into view)
@@ -536,7 +619,8 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     },
                     onMenu = { menu = shelf to it },
                     onRefresh = if (shelf.key == "ai") ({ scope.launch { Ai.refreshSuggested(repo, force = true) } }) else null,
-                    onSeeAll = shelf.cat?.let { c -> { go(Screen.Grid(c, Screen.Home)) } } ?: shelf.pool?.let { p -> { go(p) } }
+                    onSeeAll = shelf.cat?.let { c -> { go(Screen.Grid(c, Screen.Home)) } } ?: shelf.pool?.let { p -> { go(p) } },
+                    leadFr = if (shelf.key == shelvesShown.firstOrNull()?.key) firstRowFr else null
                 )
             }
         }
@@ -557,7 +641,9 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 if (railOnTv) ({ SideMenu.open() }) else null,
                 { AppUi.accountMenu = true },
                 Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f)
-                    .onFocusChanged { topBarFocused = it.hasFocus }
+                    .onFocusChanged { topBarFocused = it.hasFocus },
+                pill = load.pill,
+                onDown = { focusContent() }
             ) { k ->
                 when (k) {
                     mode -> Modifier.focusRequester(navFr).onFocusChanged { if (it.isFocused) repo.lastFocus[screenKey] = "nav" }
@@ -671,7 +757,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         } }
         if (clearHist) {
             ChoiceDialog("Clear All Watch History?", listOf(
-                "Clear All History" to { repo.store.clearHistory(); heroMemo.clear(); clearHist = false; contVer++; toast(ctx, "Watch history cleared") },
+                "Clear All History" to { repo.store.clearHistory(); heroMemo.clear(); HeroCache.clear(repo.store); clearHist = false; contVer++; toast(ctx, "Watch history cleared") },
                 "Cancel" to { clearHist = false }
             ), focusKey = "clear-hist") { clearHist = false }
         }
@@ -702,7 +788,7 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
     val name = HeroTitle.display(item.name, meta?.title?.ifEmpty { null }, episode = item.isEpisode() || item.isEpisodeLike())
     val screenH = LocalConfiguration.current.screenHeightDp
     val heroH = if (isTv) (screenH * 0.72f).dp.coerceIn(420.dp, 720.dp) else 280.dp
-    val backdrop = BackdropArt.distinct(meta?.backdrop, item.img)
+    val backdrop = HeroArt.firstUrl(BackdropArt.distinct(meta?.backdrop, item.img), item.img).ifEmpty { null }
     // Full-bleed billboard on TV. Up goes to the top menu, Down reaches Play.
     // Left on a hero button moves to the previous button; Left on Play (or on the first
     // slide, when the billboard itself is focused) opens the side menu. Right / Left on
@@ -733,8 +819,8 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
             }
         }) {
         if (backdrop != null) {
-            androidx.compose.animation.Crossfade(backdrop, animationSpec = androidx.compose.animation.core.tween(550), label = "hero") { url ->
-                Poster(url, name, Modifier.fillMaxSize(), ContentScale.Crop, initialsSize = 1)
+            androidx.compose.animation.Crossfade(backdrop, animationSpec = androidx.compose.animation.core.tween(Motion.MS), label = "hero") { url ->
+                Poster(url, name, Modifier.fillMaxSize(), ContentScale.Crop, initialsSize = 1, decode = 800)
             }
         } else {
             Box(Modifier.fillMaxSize().background(
@@ -801,7 +887,7 @@ fun MetaLine(item: Item, meta: Meta? = null) {
 @Composable
 private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hPad: Dp, onOpen: (Item) -> Unit, onMenu: (Item?) -> Unit, onSeeAll: (() -> Unit)?,
                      onLeftEdge: (() -> Unit)? = null, onCardFocus: (FocusRequester) -> Unit = {}, listViewport: () -> Int = { 0 },
-                     listState: LazyListState? = null, onRefresh: (() -> Unit)? = null) {
+                     listState: LazyListState? = null, onRefresh: (() -> Unit)? = null, leadFr: FocusRequester? = null) {
     // Reaching the end of a row fetches a little more (that row's category, or the row's language)
     val onEnd: () -> Unit = {
         shelf.cat?.let { repo.lib.moreInCat(it.id) } ?: shelf.pool?.let { p -> repo.lib.more(p.tab, setOf(p.lang)) }
@@ -883,8 +969,8 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
                 }
         ) {
             if (shelf.loading && shelf.items.isEmpty()) {
-                items(7) {
-                    Column(Modifier.width(posterW)) {
+                items(7) { si ->
+                    Column(Modifier.width(posterW).then(if (si == 0 && leadFr != null) Modifier.focusRequester(leadFr).focusable() else Modifier)) {
                         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(Radii.poster)).shimmer())
                         Spacer(Modifier.height(6.dp))
                         Box(Modifier.fillMaxWidth(0.7f).height(12.dp).clip(RoundedCornerShape(4.dp)).shimmer())
@@ -896,7 +982,7 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
                 val fr = frOf(it.key)
                 RestoreFocus(repo, screen, k, fr)
                 val track = cardPivot(i).then(if (isTv) Modifier.animateItemPlacement() else Modifier)
-                    .focusRequester(fr).onFocusChanged { f -> if (f.hasFocus) { focusIx = i; onCardFocus(fr) } }
+                    .then(if (i == 0 && leadFr != null) Modifier.focusRequester(leadFr) else Modifier).focusRequester(fr).onFocusChanged { f -> if (f.hasFocus) { focusIx = i; onCardFocus(fr) } }
                 if (shelf.kind == "itv") {
                     ChannelTile(it, tileW, repo.isFav(it), track, { onOpen(it) }, { onMenu(it) }) { repo.focusItem(screen, k); Keys.focused = it }
                 } else {

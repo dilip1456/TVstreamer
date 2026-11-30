@@ -51,7 +51,7 @@ class FirstLoadTest {
         assertEquals(FirstLoad.FIRST_LOAD_HINT, st.message)
         assertNull(st.fraction)
         assertEquals("Downloading channel list… (Signing in)", st.detail)
-        assertFalse(st.canStop)
+        assertTrue(st.canStop)
     }
 
     @Test fun homeSwitchesToLibraryOnceChannelsAreIn() {

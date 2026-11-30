@@ -130,20 +130,24 @@ class Repo(private val ctx: Context) {
         if (!due && channels.isNotEmpty() && vodCats.isNotEmpty() && api.token.isNotEmpty() &&
             System.currentTimeMillis() - fetchedAt < 60_000) return@withContext   // api.reset() (new login) clears the token
         if (channels.isEmpty()) status = "Downloading channel list…"
-        if (needLive) try {
+        if (needLive && !(liveStopped && !force && channels.isNotEmpty())) try {
             // 1.72: the channel list first (the title indexer waits meanwhile), shown and saved before anything else;
             // a refresh swaps in silently (the list on screen stays until the new one is ready, an unchanged answer
             // changes nothing, an empty answer keeps the saved list)
             val before = rawSource
             liveFetching = true
+            liveStep = LiveSource.Step.CATEGORIES.label
+            if (!force) liveStopped = false
             val tf = System.nanoTime()
-            val s = try { fetchLive() } finally { liveFetching = false }
+            val s = try { fetchLive() } finally { liveFetching = false; liveStep = "" }
             LiveTiming.fetched((System.nanoTime() - tf) / 1_000_000, s.items.size)
             if (s.items !== before) { rawSource = s.items; setLive(s.cats, s.items) }
             listsAt = s.at
             fetchedAt = s.at
             status = ""
+            liveStopped = false
             lib.indexKick()   // the channel list is saved: the title index may continue (it waited for this)
+            StartupTiming.log("live-fetched", "${s.items.size} channels")
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // Portal refresh failed but the saved list is on screen; stay quiet instead of saying Offline
@@ -167,8 +171,27 @@ class Repo(private val ctx: Context) {
      * [LiveFetch.STEP_MS], the channel list [LiveFetch.LIST_MS]; then the request is abandoned with an error (and, when
      * nothing is saved, a Retry button) instead of an endless wait. Each step is named on screen while nothing is saved.
      */
-    private suspend fun fetchLive(): LiveSource.Snapshot = LiveFetch.run(live) { step ->
+    private suspend fun fetchLive(): LiveSource.Snapshot = LiveFetch.run(live, onCats = { cats ->
+        if (liveCats.isEmpty() && cats.isNotEmpty()) {
+            liveCats = cats
+            StartupTiming.log("live-cats", "${cats.size} categories")
+        }
+    }) { step ->
+        liveStep = step.label
         if (channels.isEmpty()) status = "Downloading channel list… (${step.label})"
+    }
+
+    /** Stop the blocking wait; keep the saved list. An in-flight request is left to finish and is saved when it does. */
+    fun stopLive() {
+        liveStopped = true
+        if (channels.isEmpty() && liveCats.isNotEmpty()) { /* categories already shown */ }
+        if (channels.isEmpty()) status = ""
+    }
+
+    fun resumeLive() {
+        liveStopped = false
+        AppUi.loadMode = LoadProgress.Mode.AUTO
+        if (channels.isEmpty() && !liveFetching) bg.launch { load() }
     }
 
     /** The channel list on the device (live.json): read once, kept in memory; get_genres / get_all_channels only via [fetch]. */
@@ -186,8 +209,14 @@ class Repo(private val ctx: Context) {
     @Volatile private var localShown = false
     /** The channel list the screens show came from this list object (an unchanged refresh keeps it: no re-layout). */
     @Volatile private var rawSource: List<Item>? = null
-    /** get_genres / get_all_channels running now (the title indexer waits). */
-    @Volatile var liveFetching = false
+    /** get_genres / get_all_channels running now (the title indexer waits). Observable so the UI can show progress. */
+    var liveFetching by mutableStateOf(false)
+        private set
+    /** Current live-list step, e.g. "reading the channel list". */
+    var liveStep by mutableStateOf("")
+        private set
+    /** User pressed Stop during a channel download: keep what is already saved; a finishing request is still written to disk. */
+    var liveStopped by mutableStateOf(false)
         private set
     /** Live TV is on screen (the title indexer waits, so nothing competes with the list). */
     @Volatile var liveOpen = false

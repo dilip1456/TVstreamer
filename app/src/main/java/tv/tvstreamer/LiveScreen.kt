@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -80,15 +81,16 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     val inputs = remember(repo.channels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs, info,
         curMode, repo.folders, view) { repo.liveInputs(view) }
     val openedAt = remember { android.os.SystemClock.elapsedRealtime() }
-    val produced by produceState(repo.liveModelCached(inputs) ?: repo.liveModelLast, inputs) {
+    val preview = if (inputs.channels.isNotEmpty() || inputs.cats.isNotEmpty()) LiveModel.preview(inputs) else LiveModel.EMPTY
+    val produced by produceState(repo.liveModelCached(inputs) ?: repo.liveModelLast.takeIf { it.inputs != null } ?: preview, inputs) {
         value = repo.liveModel(inputs)
     }
-    val model = repo.liveModelCached(inputs) ?: produced
+    val model = repo.liveModelCached(inputs) ?: produced.takeIf { it.inputs != null } ?: preview
     LaunchedEffect(repo.hidden, repo.folders, repo.liveLangs, repo.liveOrder, repo.showAdult, info) { repo.prewarmLive() }
     LaunchedEffect(model.inputs != null) {
         if (model.inputs != null) LiveTiming.shown(android.os.SystemClock.elapsedRealtime() - openedAt, model.flat.size)
     }
-    val ready = model.inputs != null
+    val ready = model.rows.isNotEmpty() || model.tree.isNotEmpty() || repo.liveCats.isNotEmpty() || repo.channels.isNotEmpty()
     val mode = inputs.mode
     val langs = inputs.langs
     val rows = model.rows
@@ -133,6 +135,31 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
         catalogSize = repo.lib.size,
         catalogStopped = repo.lib.stopped,
     )
+    val loadDetail = buildList {
+        if (repo.liveFetching) {
+            add(repo.liveStep.ifEmpty { "Downloading channel list" }.replaceFirstChar { it.uppercase() })
+            if (repo.channels.isNotEmpty()) add("%,d channels".format(repo.channels.size))
+            else if (repo.liveCats.isNotEmpty()) add("%,d categories".format(repo.liveCats.size))
+        }
+        if (repo.lib.loading) {
+            if (repo.lib.total > 0) add("Page %,d of %,d".format(repo.lib.done, repo.lib.total))
+            if (repo.lib.loadingCat.isNotEmpty()) add(repo.lib.loadingCat)
+        }
+        if (isEmpty() && firstLoad.detail.isNotEmpty()) add(firstLoad.detail)
+    }.joinToString(" · ")
+    val load = LoadProgress.of(
+        emptyList = repo.channels.isEmpty() && repo.liveCats.isEmpty(),
+        loading = LoadProgress.inFlight(repo.liveFetching, repo.lib.loading),
+        stopped = (repo.liveStopped && !repo.liveFetching) || (repo.lib.stopped && !repo.lib.loading),
+        title = firstLoad.title.ifEmpty { FirstLoad.TITLE_CHANNELS },
+        message = firstLoad.message.ifEmpty { FirstLoad.FIRST_LOAD_HINT },
+        detail = loadDetail,
+        fraction = firstLoad.fraction,
+        mode = AppUi.loadMode,
+    )
+    val stopLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.STOPPED; repo.lib.stop(); repo.stopLive() }
+    val backgroundLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.BACKGROUND }
+    val resumeLoad: () -> Unit = { AppUi.loadMode = LoadProgress.Mode.AUTO; repo.lib.resume(); repo.resumeLive() }
     var focusKey by remember { mutableStateOf(repo.liveView.focus) }
     var focusOnChannels by remember { mutableStateOf(true) }
     fun saveView() = repo.saveLiveView(LiveView(view, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, focusKey))
@@ -144,6 +171,8 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     DisposableEffect(Unit) { onDispose { saveView() } }
     val scope = rememberCoroutineScope()
     val navFr = remember { FocusRequester() }
+    val placeholderFr = remember { FocusRequester() }
+    var placeholderFocused by remember { mutableStateOf(false) }
     val actionFr = remember { FocusRequester() }
     SideEffect { SideMenu.fallback = actionFr }
     val openRail: () -> Unit = { SideMenu.open() }
@@ -481,15 +510,23 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
                 }
             }
             when {
-                repo.channels.isEmpty() -> Box(Modifier.weight(1f)) {
+                repo.channels.isEmpty() && repo.liveCats.isEmpty() && !ready -> Box(Modifier.weight(1f)
+                    .focusRequester(placeholderFr).focusable()
+                    .onFocusChanged { placeholderFocused = it.isFocused }
+                    .onKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { focusTop(); true } else false
+                    }) {
                     val msg = LiveStatus.empty(repo.localReading, repo.status)
                     if (LiveStatus.failed(repo.status)) EmptyState("Channels could not be loaded", msg, warn = true, action = "Retry",
-                        onAction = { repo.status = "Downloading channel list…"; repo.refreshAll() })
-                    else if (firstLoad.visible) FirstLoadPanel(firstLoad, onStop = { repo.lib.stop() }, Modifier.padding(top = Layout.L), onResume = { repo.lib.resume() })
+                        onAction = { repo.status = "Downloading channel list…"; AppUi.loadMode = LoadProgress.Mode.AUTO; repo.refreshAll() })
+                    else if (load.panel || firstLoad.visible) FirstLoadPanel(firstLoad, stopLoad, Modifier.padding(top = Layout.L),
+                        onResume = resumeLoad, onBackground = backgroundLoad, progress = load)
                     else BrandLoading(msg, Modifier.padding(top = Layout.L))
                 }
-                !ready -> Box(Modifier.weight(1f)) { BrandLoading("Arranging channels…", Modifier.padding(top = Layout.L)) }
                 else -> {
+                    if (model.classified.isEmpty() && repo.channels.isNotEmpty()) {
+                        Label("Arranging channels…  ·  %,d loaded".format(repo.channels.size), Ts.SECONDARY, Pal.Dim, Modifier.padding(bottom = Layout.S))
+                    }
                     if (!wide) ChipRow()
                     val emptyPane = paneRows.isEmpty()
                     Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -566,7 +603,15 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
         }
         TopNavBar("live", topTabs(go, onSearch), if (tv && rail) ({ SideMenu.open() }) else null, { AppUi.accountMenu = true },
             Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f)
-                .onFocusChanged { topBarFocused = it.hasFocus }) { k ->
+                .onFocusChanged { topBarFocused = it.hasFocus },
+            pill = load.pill,
+            onDown = {
+                when {
+                    cats.isNotEmpty() -> runCatching { catFr(selKey).requestFocus() }.onFailure { runCatching { actionFr.requestFocus() } }
+                    repo.channels.isNotEmpty() -> runCatching { actionFr.requestFocus() }
+                    else -> runCatching { placeholderFr.requestFocus() }.onFailure { runCatching { actionFr.requestFocus() } }
+                }
+            }) { k ->
                 if (k == "live") Modifier.focusRequester(navFr) else Modifier
             }
     } else {
