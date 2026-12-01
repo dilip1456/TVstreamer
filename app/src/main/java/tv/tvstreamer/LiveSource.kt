@@ -154,6 +154,8 @@ class LiveModel(
     internal val classified: List<LiveModes.Classified> = emptyList()
 ) {
     val types: List<String> = sections.map { it.type }.distinct()
+    /** Keys of every channel in the layout (so the screen does not rebuild this set on the main thread). */
+    val haveKeys: Set<String> = HashSet<String>(rows.size * 2).also { set -> for (r in rows) set += r.ch.key }
     val flat: List<Item> = sections.flatMap { s -> s.rows.map { it.ch } }
     val flatPos: Map<String, Int> = HashMap<String, Int>(flat.size * 2).also { m -> flat.forEachIndexed { i, c -> m[c.key] = i } }
     val modeCount: Int = rows.count { it.on }

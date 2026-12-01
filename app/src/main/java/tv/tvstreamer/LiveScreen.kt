@@ -81,11 +81,13 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     val inputs = remember(repo.channels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs, info,
         curMode, repo.folders, view) { repo.liveInputs(view) }
     val openedAt = remember { android.os.SystemClock.elapsedRealtime() }
-    val preview = if (inputs.channels.isNotEmpty() || inputs.cats.isNotEmpty()) LiveModel.preview(inputs) else LiveModel.EMPTY
-    val produced by produceState(repo.liveModelCached(inputs) ?: repo.liveModelLast.takeIf { it.inputs != null } ?: preview, inputs) {
+    // The quick first layout walks every channel: worked out once per inputs and only when no real layout exists yet
+    // (it used to run again on every recomposition of this screen, on the main thread).
+    val previewL = remember(inputs) { lazy { if (inputs.channels.isNotEmpty() || inputs.cats.isNotEmpty()) LiveModel.preview(inputs) else LiveModel.EMPTY } }
+    val produced by produceState(repo.liveModelCached(inputs) ?: repo.liveModelLast.takeIf { it.inputs != null } ?: previewL.value, inputs) {
         value = repo.liveModel(inputs)
     }
-    val model = repo.liveModelCached(inputs) ?: produced.takeIf { it.inputs != null } ?: preview
+    val model = repo.liveModelCached(inputs) ?: produced.takeIf { it.inputs != null } ?: previewL.value
     LaunchedEffect(repo.hidden, repo.folders, repo.liveLangs, repo.liveOrder, repo.showAdult, info) { repo.prewarmLive() }
     LaunchedEffect(model.inputs != null) {
         if (model.inputs != null) LiveTiming.shown(android.os.SystemClock.elapsedRealtime() - openedAt, model.flat.size)
@@ -99,7 +101,7 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     val modeCount = model.modeCount
 
     val favKeysAll = remember(repo.folders) { repo.folders.channels().map { it.key } }
-    val haveKeys = remember(rows) { rows.map { it.ch.key }.toSet() }
+    val haveKeys = model.haveKeys   // built with the layout, off the main thread
     val favKeys = remember(favKeysAll, haveKeys) { favKeysAll.filter { it in haveKeys } }
     val recentKeys = remember(repo.nowPlaying, haveKeys) { repo.store.list("recent").map { it.key }.filter { it in haveKeys } }
     val pins = LivePane.pins(favKeys.size, recentKeys.size, rows.size)

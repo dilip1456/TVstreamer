@@ -312,6 +312,9 @@ class Repo(private val ctx: Context) {
                 val view = liveView.view
                 liveModel(liveInputs(view), "start-up")
                 for (m in listOf(LiveModes.DEFAULT) + folders.names) for (v in LiveModes.View.values()) {
+                    // One layout at a time, never while a stream plays, with a breather so the UI thread stays free
+                    if (playing) return@runCatching
+                    kotlinx.coroutines.delay(250)
                     val i = liveInputs(v, m)
                     if (liveModelCached(i) == null) withContext(LiveWork.dispatcher) {
                         if (liveModelCached(i) == null) {
