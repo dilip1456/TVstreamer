@@ -17,11 +17,11 @@ object AdultContent {
     /** A category whose name says adult. */
     fun titleAdult(title: String): Boolean = CAT_WORDS.containsMatchIn(title)
 
-    /** Age or rating text the portal gives (R, NC-17, X, 18, 18+). TV-MA and PG-13 are not treated as adult. */
+    /** Age or rating text the portal gives (R, TV-MA, NC-17, X, 18, 18+). Everything below that, PG-13 included, stays normal. */
     fun ageAdult(age: String): Boolean {
         val a = age.trim().uppercase().replace(" ", "")
         if (a.isEmpty()) return false
-        if (a in setOf("R", "NC-17", "NC17", "X", "XXX", "18+", "+18", "RATED R", "RATEDR")) return true
+        if (a in setOf("R", "NC-17", "NC17", "X", "XXX", "18+", "+18", "RATEDR", "TV-MA", "TVMA", "MA", "NR-18")) return true
         return a.removeSuffix("+").removePrefix("+").toIntOrNull()?.let { it >= 18 } ?: false
     }
 

@@ -105,7 +105,7 @@ fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
         }
     }
     if (adding) ProfileEditDialog("New profile", "", ProfileColors.ALL[list.size % ProfileColors.ALL.size], "Create", { adding = false }) { n, c ->
-        if (ps.add(n, c) != null) { adding = false; reload() }
+        ps.add(n, c)?.let { adding = false; ps.markNeedsLanguages(it.id); reload() }
     }
     editing?.let { p ->
         ProfileEditDialog("Rename ${p.name}", p.name, p.color, "Save", { editing = null }) { n, c -> ps.rename(p.id, n, c); editing = null; reload() }

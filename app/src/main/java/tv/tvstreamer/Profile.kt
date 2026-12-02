@@ -54,6 +54,8 @@ fun isLeanback(ctx: Context): Boolean {
 object AppUi {
     /** The account menu (avatar) is open. */
     var accountMenu by mutableStateOf(false)
+    /** The profile that is open (name and colour for the avatar). */
+    var profile by mutableStateOf(Profile(ProfileIds.MAIN, "Main", ProfileColors.ALL[0]))
     /** Back to the profile picker (set by the activity). */
     var switchProfile: () -> Unit = {}
     /** Phone layout: floating bottom bar instead of the top tabs. */
@@ -75,16 +77,12 @@ object NavIcons {
     val Person = icon("person", "M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z")
 }
 
-/** Google profile photo (circular), else initials on brand blue, else a person icon. */
+/** The open profile: a coloured disc with its initial (the Google account is shown only in Settings). */
 @Composable
 fun Avatar(size: Dp, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    val initials = (Cloud.name.ifEmpty { Cloud.email }).split(' ', '.', '@').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
-    Box(modifier.size(size).clip(CircleShape).background(if (Cloud.signedIn) Pal.Primary else Pal.Selected), contentAlignment = Alignment.Center) {
-        if (Cloud.signedIn && initials.isNotEmpty()) Text(initials, color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
-        else Icon(NavIcons.Person, null, tint = Pal.Text, modifier = Modifier.size(size * 0.62f))
-        if (Cloud.signedIn && Cloud.photo.isNotEmpty())
-            coil.compose.AsyncImage(Cloud.photo, "Profile photo", Images.get(ctx), Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+    val p = AppUi.profile
+    Box(modifier.size(size).clip(CircleShape).background(Color(p.color)), contentAlignment = Alignment.Center) {
+        Text(p.name.take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontSize = (size.value * 0.44f).sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -125,10 +123,10 @@ fun BottomBar(current: NavTab?, onTab: (NavTab) -> Unit, modifier: Modifier = Mo
             ) {
                 Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (sel) Pal.Primary.copy(alpha = 0.18f) else Color.Transparent)
                     .padding(horizontal = 14.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
-                    if (t == NavTab.PROFILE && Cloud.signedIn) Avatar(24.dp, if (sel) Modifier.border(1.5.dp, Pal.Primary, CircleShape) else Modifier)
+                    if (t == NavTab.PROFILE) Avatar(24.dp, if (sel) Modifier.border(1.5.dp, Pal.Primary, CircleShape) else Modifier)
                     else Icon(t.icon, null, tint = if (sel) Pal.PrimaryText else Pal.Dim, modifier = Modifier.size(24.dp))
                 }
-                Text(t.label, color = if (sel) Pal.PrimaryText else Pal.Dim, fontSize = Ts.CAPTION.sp,
+                Text(if (t == NavTab.PROFILE) AppUi.profile.name else t.label, color = if (sel) Pal.PrimaryText else Pal.Dim, fontSize = Ts.CAPTION.sp,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }
@@ -165,15 +163,13 @@ fun AccountMenu(store: Store, go: (Screen) -> Unit, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Avatar(52.dp)
                 Column(Modifier.weight(1f)) {
-                    Label(if (Cloud.signedIn) Cloud.name.ifEmpty { "Google account" } else "Not signed in", Ts.TITLE, Pal.Text)
-                    Label(if (Cloud.signedIn) Cloud.email else "Sign in to sync your TV and phone", Ts.SECONDARY, Pal.Dim)
+                    Label(AppUi.profile.name, Ts.TITLE, Pal.Text)
+                    Label("Profile", Ts.SECONDARY, Pal.Dim)
                 }
             }
             Spacer(Modifier.height(4.dp))
-            MenuEntry("Settings", { onClose(); go(Screen.Settings) }, Modifier.focusRequester(first))
-            MenuEntry("Switch profile", { onClose(); AppUi.switchProfile() })
-            if (Cloud.signedIn) MenuEntry(if (Cloud.busy) "Syncing…" else "Sync Now" + syncAgo(), { Cloud.syncNow() })
-            if (!Cloud.signedIn) MenuEntry("Sign In with Google", { onClose(); go(Screen.Account) })
+            MenuEntry("Switch profile", { onClose(); AppUi.switchProfile() }, Modifier.focusRequester(first))
+            MenuEntry("Settings", { onClose(); go(Screen.Settings) })
             MenuEntry(OverlayLook.UPDATE_NOW, {
                 msg = "Checking for updates…"
                 scope.launch { msg = Updater.check(ctx, store, manual = true).ifEmpty { Updater.statusLine().ifEmpty { "Up to date" } } }

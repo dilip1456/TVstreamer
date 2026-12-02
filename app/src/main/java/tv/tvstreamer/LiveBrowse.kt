@@ -138,6 +138,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             Column(Modifier.weight(1f).padding(end = 18.dp)) {
                 Label(entry?.title ?: "Live TV", Ts.TITLE, Pal.Text)
                 Label(if (entry == null) "" else "${entry.count} channels", Ts.SECONDARY, Pal.Dim)
+                repo.liveLangs?.takeIf { it.isNotEmpty() }?.let { Label("Languages: " + it.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 2) }
                 Spacer(Modifier.height(8.dp))
                 if (entry == null) {
                     Label(if (repo.status.isNotBlank()) repo.status else "Loading channels…", Ts.ROW, Pal.Dim)

@@ -37,10 +37,11 @@ import kotlinx.coroutines.withContext
  */
 object SettingsNav {
     enum class Sec(val title: String) {
-        ACCOUNT("Account"), PORTAL("Portal"), LIBRARY("Library"), PLAYBACK("Playback"),
+        SHARED("All Profiles"), ACCOUNT("Account"), PORTAL("Portal"), LIBRARY("Library"), PLAYBACK("Playback"),
         KEYS("API Keys"), APP("App")
     }
-    val ALL = Sec.entries.toList()
+    /** What the list shows: the Google account, portal (endpoint, MAC, serial) and API keys are shared by every profile, so they sit in one place. */
+    val ALL = listOf(Sec.SHARED, Sec.LIBRARY, Sec.PLAYBACK, Sec.APP)
 
     /** Back: from a section's rows up to the section list (TV) / the list of sections (phone); from there, leave. */
     fun back(inDetail: Boolean): Boolean = inDetail   // true = handled here (go up one level)
@@ -156,12 +157,12 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit) {
     var note by remember { mutableStateOf("") }
     var learn by remember { mutableStateOf<Pair<String, String>?>(null) }
     var wlPage by remember { mutableStateOf("") }
-    var sec by remember { mutableStateOf(if (split) SettingsNav.Sec.ACCOUNT else null) }
+    var sec by remember { mutableStateOf(if (split) SettingsNav.Sec.SHARED else null) }
     var inDetail by remember { mutableStateOf(false) }
     val secFr = remember { SettingsNav.ALL.associateWith { FocusRequester() } }
     val detailFr = remember { FocusRequester() }
     LaunchedEffect(Unit) { portal = s.portal; mac = s.mac; serial = s.serial; pw = s.password }
-    LaunchedEffect(Unit) { if (tv) { delay(150); runCatching { secFr.getValue(SettingsNav.Sec.ACCOUNT).requestFocus() } } }
+    LaunchedEffect(Unit) { if (tv) { delay(150); runCatching { secFr.getValue(SettingsNav.Sec.SHARED).requestFocus() } } }
     fun link(name: String, url: String) {
         note = if (openUrl(ctx, url)) "Opened $name in the browser" else "No browser here. Open $url on a phone"
     }
@@ -176,6 +177,17 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit) {
     fun Detail(which: SettingsNav.Sec, first: Modifier) {
         val L = SettingsLabels
         when (which) {
+            SettingsNav.Sec.SHARED -> {
+                Label("Shared by every profile. Each profile keeps its own favourites, history, languages and look.", Ts.SECONDARY, Pal.Dim, maxLines = 3)
+                Label("Google account", Ts.HEAD, Pal.Text)
+                Detail(SettingsNav.Sec.ACCOUNT, first)
+                Spacer(Modifier.height(8.dp))
+                Label("Portal, endpoint, MAC and serial", Ts.HEAD, Pal.Text)
+                Detail(SettingsNav.Sec.PORTAL, Modifier)
+                Spacer(Modifier.height(8.dp))
+                Label("API keys", Ts.HEAD, Pal.Text)
+                Detail(SettingsNav.Sec.KEYS, Modifier)
+            }
             SettingsNav.Sec.ACCOUNT -> {
                 SettingRow(L.GOOGLE_ACCOUNT, if (Cloud.signedIn) Cloud.email.ifEmpty { "Signed in" } else "Not signed in", first) { go(Screen.Account) }
                 if (Cloud.signedIn) {

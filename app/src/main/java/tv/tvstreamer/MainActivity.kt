@@ -25,6 +25,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.Color
 
 sealed interface Screen {
@@ -102,6 +105,7 @@ class MainActivity : ComponentActivity() {
     private fun startProfile(id: String) {
         repo = Repo(applicationContext, id)
         ProfileGate.lastKeyAt = android.os.SystemClock.elapsedRealtime()
+        AppUi.profile = ProfileStore(applicationContext).get(id) ?: Profile(id, if (id == ProfileIds.ADULT) "Private" else "Profile", 0xFF3A4252.toInt())
         Ai.reset()
         Keys.init(repo.store)
         Cloud.init(applicationContext, repo)
@@ -242,6 +246,13 @@ fun App(repo: Repo) {
     val shownBefore = remember { arrayOf<Screen>(Screen.Home) }   // plain holder: no extra recomposition
     LaunchedEffect(Unit) {
         repo.load()
+        // A profile made just now: pick the languages for Movies, Series and Live TV before anything else
+        ProfileStore(ctx).let { ps ->
+            if (ps.needsLanguages(repo.profile)) {
+                ps.languagesDone(repo.profile)
+                screen = Screen.Languages("movies", Screen.Languages("series", Screen.Languages("live", Screen.Home)))
+            }
+        }
         StartupTiming.log("local+load", "channels=${repo.channels.size} titles=${repo.lib.size}")
         Updater.isPlaying = { repo.playing }
         val msg = Updater.onLaunch(ctx, repo.store)
@@ -392,8 +403,37 @@ fun App(repo: Repo) {
     val cached = repo.channels.isNotEmpty() || repo.lib.hasData
     val localDone = !repo.localReading
     LaunchedEffect(cached, localDone) { if (cached || localDone) splashReady = true }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val tvUi = rememberIsTv() && !phone
+    val edgePx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    val swipePx = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
     Surface(Modifier.fillMaxSize().background(Pal.Bg), color = Pal.Bg) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()
+            // TV: Left with nothing to the left (first card, first tab, a list) opens the side menu, on every screen
+            .onKeyEvent { e ->
+                if (tvUi && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionLeft &&
+                    cur !is Screen.Play && !SideMenu.open && !Popups.any && !search.open && !AppExit.open) {
+                    if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) SideMenu.open()
+                    true
+                } else false
+            }
+            // Phone: a swipe that starts at the left edge and goes right opens the side menu (nothing is consumed)
+            .pointerInput(phone, cur is Screen.Play) {
+                if (!phone || cur is Screen.Play) return@pointerInput
+                androidx.compose.foundation.gestures.awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    if (down.position.x > edgePx || SideMenu.open) return@awaitEachGesture
+                    var opened = false
+                    while (!opened) {
+                        val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!c.pressed) break
+                        val dx = c.position.x - down.position.x
+                        val dy = kotlin.math.abs(c.position.y - down.position.y)
+                        if (dx > swipePx && dx > dy * 1.5f) { SideMenu.open(); opened = true }
+                    }
+                }
+            }) {
         Column(Modifier.fillMaxSize()) {
             if (bannerKind != UpdateLogic.Banner.HIDDEN) {
                 UpdateBanner(repo.store, ctx, Modifier.fillMaxWidth())
@@ -456,7 +496,7 @@ fun App(repo: Repo) {
             }, Modifier.align(Alignment.BottomCenter))
             if (AppUi.accountMenu && cur !is Screen.Play) AccountMenu(repo.store, go) { AppUi.accountMenu = false }
             if (AppExit.open && cur !is Screen.Play) ExitConfirm()
-            if (!phone && cur !is Screen.Play) SideMenuPanel(
+            if (cur !is Screen.Play) SideMenuPanel(
                 current = when (cur) {
                     Screen.MoviesTab -> RailEntry.MOVIES
                     Screen.SeriesTab -> RailEntry.SERIES

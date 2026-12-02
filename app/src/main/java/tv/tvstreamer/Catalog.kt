@@ -495,14 +495,15 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                                 item(key = "langs") {
                                     val label = when {
                                         langs.isNullOrEmpty() -> "Pick languages"
-                                        langs.size <= 3 -> langs.sorted().joinToString(", ")
-                                        else -> "${langs.size} languages"
+                                        else -> langs.sorted().joinToString(", ")
                                     }
                                     PillButton(label, { go(Screen.Languages(mode, Screen.Home)) }, size = Ts.HEAD, primary = langs.isNullOrEmpty())
                                 }
                                 if (!langs.isNullOrEmpty()) item(key = "sort") { PillButton("Sort: " + Sorts.label(sort), { sortMenu = true }, size = Ts.HEAD) }
                             }
                         }
+                        // TV: the picked languages are always listed at the top (change them from the Menu key)
+                        if (!(AppUi.phoneNav || !isTv) && !langs.isNullOrEmpty()) Label("Languages: " + langs.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 2)
                         if (lib.loading) {
                             // Small and non-blocking: saved titles stay usable while pages arrive one by one
                             Spacer(Modifier.height(4.dp))

@@ -135,6 +135,11 @@ class ProfileStore(ctx: Context) {
         p.edit().putString("phrase_salt", salt).putString("phrase", ProfileHash.of(salt, n)).apply()
     }
 
+    /** Profiles created but not yet through the language choice (asked once, on their first open). */
+    fun needsLanguages(id: String): Boolean = (p.getString("pending_langs", "") ?: "").split(",").contains(id)
+    fun markNeedsLanguages(id: String) { val l = (p.getString("pending_langs", "") ?: "").split(",").filter { it.isNotEmpty() && it != id } + id; p.edit().putString("pending_langs", l.joinToString(",")).apply() }
+    fun languagesDone(id: String) { p.edit().putString("pending_langs", (p.getString("pending_langs", "") ?: "").split(",").filter { it.isNotEmpty() && it != id }.joinToString(",")).apply() }
+
     /** The last normal profile used (the picker puts focus on it). */
     var last: String
         get() = p.getString("last", ProfileIds.MAIN) ?: ProfileIds.MAIN

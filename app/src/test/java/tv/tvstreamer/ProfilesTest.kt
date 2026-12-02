@@ -39,7 +39,7 @@ class ProfilesTest {
 
     @Test fun portalAdultRules() {
         assertTrue(AdultContent.ageAdult("R")); assertTrue(AdultContent.ageAdult("NC-17")); assertTrue(AdultContent.ageAdult("18+")); assertTrue(AdultContent.ageAdult("18"))
-        assertFalse(AdultContent.ageAdult("PG-13")); assertFalse(AdultContent.ageAdult("TV-MA")); assertFalse(AdultContent.ageAdult(""))
+        assertFalse(AdultContent.ageAdult("PG-13")); assertTrue(AdultContent.ageAdult("TV-MA")); assertFalse(AdultContent.ageAdult("TV-14")); assertFalse(AdultContent.ageAdult(""))
         assertTrue(AdultContent.titleAdult("Adult Movies")); assertTrue(AdultContent.titleAdult("XXX 18+")); assertFalse(AdultContent.titleAdult("Sports"))
         assertTrue(AdultContent.portalAdult("", "Drama, Erotic", false)); assertTrue(AdultContent.portalAdult("", "", true)); assertFalse(AdultContent.portalAdult("PG", "Drama", false))
     }
