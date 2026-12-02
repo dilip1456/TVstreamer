@@ -5,7 +5,7 @@ import org.junit.Test
 
 class SettingsNavTest {
     @Test fun shortSectionTitlesInOrder() {
-        assertEquals(listOf("Account", "Portal", "Library", "Playback", "API Keys", "App"),
+        assertEquals(listOf("Library", "Playback", "API Keys", "App"),
             SettingsNav.ALL.map { it.title })
         assertTrue(SettingsNav.ALL.all { it.title.length <= 15 })
     }
