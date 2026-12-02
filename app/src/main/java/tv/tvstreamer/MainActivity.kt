@@ -69,11 +69,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StartupTiming.markStart()
-        repo = Repo(applicationContext)
         askStorageOnce()
-        Keys.init(repo.store)
-        Cloud.init(applicationContext, repo)
-        Theme.mode = repo.store.theme
+        val ps = ProfileStore(applicationContext)
+        // One profile without a PIN opens straight in (as before 2.0); otherwise the picker comes first
+        if (ProfileGate.current == null && ps.singleOpen()) ProfileGate.current = ProfileIds.MAIN
+        AppUi.switchProfile = { ProfileGate.current = null; recreate() }
+        ProfileGate.current?.let { startProfile(it) }
         AppUi.phoneNav = !isLeanback(this)
         // Phone / tablet: keep browsing in portrait. The player may switch to landscape; it restores portrait on exit.
         if (!isLeanback(this)) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -81,10 +82,37 @@ class MainActivity : ComponentActivity() {
         setContent {
             AppTheme {
                 Theme.systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-                App(repo)
+                var open by remember { mutableStateOf(ProfileGate.current) }
+                val id = open
+                if (id == null) ProfilePicker(ps) { picked -> ProfileGate.current = picked; startProfile(picked); open = picked }
+                else {
+                    // The hidden profile closes itself after 10 minutes without a key press
+                    if (id == ProfileIds.ADULT) LaunchedEffect(Unit) {
+                        while (true) {
+                            kotlinx.coroutines.delay(30_000)
+                            if (android.os.SystemClock.elapsedRealtime() - ProfileGate.lastKeyAt > ProfileGate.ADULT_IDLE_MS) { AppUi.switchProfile(); break }
+                        }
+                    }
+                    App(repo)
+                }
             }
         }
     }
+
+    /** Opens the app for one profile: its own settings, lists and history (the portal login is shared). */
+    private fun startProfile(id: String) {
+        repo = Repo(applicationContext, id)
+        ProfileGate.lastKeyAt = android.os.SystemClock.elapsedRealtime()
+        Ai.reset()
+        Keys.init(repo.store)
+        Cloud.init(applicationContext, repo)
+        Theme.mode = repo.store.theme
+        // The hidden profile stays out of screenshots and the recent apps view
+        if (id == ProfileIds.ADULT) window.setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onUserInteraction() { ProfileGate.lastKeyAt = android.os.SystemClock.elapsedRealtime(); super.onUserInteraction() }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -109,8 +137,19 @@ class MainActivity : ComponentActivity() {
         else VoiceBus.request++
     }
 
-    override fun onStart() { super.onStart(); Cloud.syncSoon() }
-    override fun onStop() { Cloud.flush(); HomeRows.syncSoon(this, repo); super.onStop() }
+    override fun onStart() {
+        super.onStart()
+        // Back from the background into the hidden profile: ask again
+        if (ProfileGate.current == null && ::repo.isInitialized && repo.profile == ProfileIds.ADULT) { recreate(); return }
+        Cloud.syncSoon()
+    }
+    override fun onStop() {
+        if (::repo.isInitialized) {
+            Cloud.flush(); HomeRows.syncSoon(this, repo)
+            if (repo.profile == ProfileIds.ADULT && !isChangingConfigurations) ProfileGate.current = null
+        }
+        super.onStop()
+    }
 
     /**
      * Normal (Compose) key handling. A navigation key must never take the app down: a focus move that races a lazy

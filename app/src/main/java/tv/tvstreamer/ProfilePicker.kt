@@ -1,0 +1,221 @@
+package tv.tvstreamer
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+/**
+ * "Who is watching?" (2.0). The text field at the top looks like a label ("Choose your profile") but takes text: the
+ * hidden profile opens from it, and nothing on screen says so. Profiles below; PIN where one is set.
+ */
+@Composable
+fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
+    var list by remember { mutableStateOf(ps.list()) }
+    var typed by remember { mutableStateOf("") }
+    var pinFor by remember { mutableStateOf<Profile?>(null) }
+    var editing by remember { mutableStateOf<Profile?>(null) }      // rename / colour dialog
+    var adding by remember { mutableStateOf(false) }
+    var manage by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<Profile?>(null) }
+    var pinStep by remember { mutableStateOf<Pair<Profile, String?>?>(null) }  // set PIN: first entry kept here
+    var verifyFor by remember { mutableStateOf<Profile?>(null) }               // current PIN before changing it
+    var confirmDelete by remember { mutableStateOf<Profile?>(null) }
+    val kb = LocalSoftwareKeyboardController.current
+    val firstFr = remember { FocusRequester() }
+    fun reload() { list = ps.list() }
+    LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }
+
+    fun open(p: Profile) {
+        if (manage) { menuFor = p; return }
+        if (p.hasPin) pinFor = p else { ps.last = p.id; onPick(p.id) }
+    }
+
+    Box(Modifier.fillMaxSize().background(Pal.Bg), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 920.dp).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            KeyboardGate(Modifier.widthIn(max = 520.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp)) { inner ->
+                androidx.compose.material3.TextField(
+                    value = typed, onValueChange = { typed = it.take(40) }, singleLine = true,
+                    placeholder = { androidx.compose.material3.Text("Choose your profile", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 26.sp, color = Pal.Text) },
+                    textStyle = androidx.compose.ui.text.TextStyle(textAlign = TextAlign.Center, fontSize = 26.sp, color = Pal.Text),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        kb?.hide()
+                        val t = typed; typed = ""
+                        if (ps.phraseOk(t)) onPick(ProfileIds.ADULT) else runCatching { firstFr.requestFocus() }
+                    }),
+                    colors = androidx.compose.material3.TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Pal.Primary),
+                    modifier = inner.fillMaxWidth()
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Top) {
+                list.forEachIndexed { i, p ->
+                    ProfileTile(p.name, p.color, if (p.hasPin) "🔒" else "", if (i == 0) Modifier.focusRequester(firstFr) else Modifier) { open(p) }
+                }
+                if (list.size < 6) ProfileTile("Add profile", 0xFF3A4252.toInt(), "+", Modifier) { adding = true }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton(if (manage) "Done" else "Manage profiles", { manage = !manage }, selected = manage, size = 18)
+            }
+            if (manage) Label("Pick a profile to rename it, set a PIN or delete it", Ts.SECONDARY, Pal.Dim)
+        }
+    }
+
+    pinFor?.let { p ->
+        PinDialog("PIN for ${p.name}", "Enter 4 digits", ps::lockedFor, { pinFor = null }) { pin ->
+            if (ps.tryPin(p.id, pin)) { ps.last = p.id; pinFor = null; onPick(p.id); true } else false
+        }
+    }
+    verifyFor?.let { p ->
+        PinDialog("Current PIN", p.name, ps::lockedFor, { verifyFor = null }) { pin ->
+            if (ps.tryPin(p.id, pin)) { verifyFor = null; pinStep = p to null; true } else false
+        }
+    }
+    pinStep?.let { (p, first) ->
+        PinDialog(if (first == null) "New PIN for ${p.name}" else "Repeat the PIN", "4 digits", { 0L }, { pinStep = null }) { pin ->
+            if (first == null) { pinStep = p to pin; true }
+            else if (first == pin) { ps.setPin(p.id, pin); pinStep = null; reload(); true } else { pinStep = p to null; true }
+        }
+    }
+    if (adding) ProfileEditDialog("New profile", "", ProfileColors.ALL[list.size % ProfileColors.ALL.size], "Create", { adding = false }) { n, c ->
+        if (ps.add(n, c) != null) { adding = false; reload() }
+    }
+    editing?.let { p ->
+        ProfileEditDialog("Rename ${p.name}", p.name, p.color, "Save", { editing = null }) { n, c -> ps.rename(p.id, n, c); editing = null; reload() }
+    }
+    menuFor?.let { p ->
+        val opts = ArrayList<Pair<String, () -> Unit>>()
+        opts += "Rename or change colour" to { menuFor = null; editing = p }
+        opts += (if (p.hasPin) "Change PIN" else "Set a PIN") to { menuFor = null; if (p.hasPin) verifyFor = p else pinStep = p to null }
+        if (p.hasPin) opts += "Remove PIN" to { menuFor = null; ps.setPin(p.id, ""); reload() }
+        if (p.id != ProfileIds.MAIN) opts += "Delete profile" to { menuFor = null; confirmDelete = p }
+        ChoiceDialog(p.name, opts, onClose = { menuFor = null })
+    }
+    confirmDelete?.let { p ->
+        ChoiceDialog("Delete ${p.name}? Its favourites and history on this device go too.", listOf(
+            "Delete" to { ps.delete(p.id); confirmDelete = null; reload() }, "Cancel" to { confirmDelete = null }), onClose = { confirmDelete = null })
+    }
+}
+
+@Composable
+private fun ProfileTile(name: String, color: Int, badge: String, modifier: Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Column(modifier.width(120.dp).clip(RoundedCornerShape(Radii.card)).onFocusChanged { f = it.isFocused }
+        .background(if (f) Pal.FocusBg else Color.Transparent).clickable(onClick = onClick).padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(84.dp).clip(CircleShape).background(Color(color)), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Text(if (badge == "+") "+" else name.take(1).uppercase(), color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+        }
+        Label(name + if (badge == "🔒") " 🔒" else "", Ts.ROW, if (f) Pal.OnFocusPill else Pal.Text)
+    }
+}
+
+@Composable
+private fun ProfileEditDialog(title: String, name0: String, color0: Int, ok: String, onClose: () -> Unit, onSave: (String, Int) -> Unit) {
+    var name by remember { mutableStateOf(name0) }
+    var color by remember { mutableIntStateOf(color0) }
+    val kb = LocalSoftwareKeyboardController.current
+    val fieldFr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(100); runCatching { fieldFr.requestFocus() } }
+    PopupFrame(onClose) {
+        Column(Modifier.width(520.dp).glassSurface(RoundedCornerShape(Radii.panel)).clickable(enabled = false) {}.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Label(title, Ts.TITLE, Pal.Text)
+            KeyboardGate(Modifier.fillMaxWidth().focusRequester(fieldFr), shape = RoundedCornerShape(Radii.field)) { inner ->
+                androidx.compose.material3.TextField(value = name, onValueChange = { name = it.take(20) }, singleLine = true,
+                    placeholder = { androidx.compose.material3.Text("Name  ·  OK to type") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { kb?.hide() }),
+                    modifier = inner.fillMaxWidth())
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProfileColors.ALL.forEach { c ->
+                    var f by remember { mutableStateOf(false) }
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(c)).onFocusChanged { f = it.isFocused }
+                        .then(if (f || c == color) Modifier.background(Color.White.copy(alpha = 0.25f)) else Modifier)
+                        .clickable { color = c }, contentAlignment = Alignment.Center) { if (c == color) androidx.compose.material3.Text("✓", color = Color.White, fontSize = 20.sp) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(ok, { if (name.isNotBlank()) onSave(name, color) }, size = 18)
+                PillButton("Cancel", onClose, size = 18)
+            }
+        }
+    }
+}
+
+/** A 4 digit PIN pad that works with the remote (D-pad + OK) and with number keys. [onDone] returns true when the PIN was accepted. */
+@Composable
+fun PinDialog(title: String, hint: String, lockedMs: () -> Long, onClose: () -> Unit, onDone: (String) -> Boolean) {
+    var pin by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf("") }
+    var wait by remember { mutableLongStateOf(lockedMs()) }
+    val firstFr = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(100); runCatching { firstFr.requestFocus() } }
+    LaunchedEffect(wait > 0) { while (wait > 0) { delay(1000); wait = lockedMs() } }
+    fun press(d: Int) {
+        if (wait > 0 || pin.length >= 4) return
+        pin += d
+        if (pin.length == 4) {
+            val ok = onDone(pin)
+            if (!ok) { pin = ""; wait = lockedMs(); msg = if (wait > 0) "Too many tries" else "Wrong PIN" } else msg = ""
+        }
+    }
+    PopupFrame(onClose) {
+        Column(Modifier.width(360.dp).glassSurface(RoundedCornerShape(Radii.panel)).clickable(enabled = false) {}.padding(20.dp)
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val c = e.nativeKeyEvent.keyCode
+                val d = when (c) { in 7..16 -> c - 7; in 144..153 -> c - 144; else -> -1 }
+                when { d >= 0 -> { press(d); true }; c == 67 -> { pin = pin.dropLast(1); true }; else -> false }
+            },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(title, Ts.TITLE, Pal.Text)
+            Label(if (wait > 0) "Try again in ${(wait + 999) / 1000} s" else if (msg.isNotEmpty()) msg else hint, Ts.SECONDARY, if (msg.isNotEmpty() || wait > 0) Pal.Warn else Pal.Dim)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                repeat(4) { i -> Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) Pal.Primary else Pal.Soft2)) }
+            }
+            val rows = listOf(listOf(1, 2, 3), listOf(4, 5, 6), listOf(7, 8, 9), listOf(-1, 0, -2))
+            rows.forEachIndexed { r, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEachIndexed { c, k ->
+                        val label = when (k) { -1 -> "⌫"; -2 -> "✕"; else -> "$k" }
+                        PadKey(label, if (r == 0 && c == 0) Modifier.focusRequester(firstFr) else Modifier) {
+                            when (k) { -1 -> pin = pin.dropLast(1); -2 -> onClose(); else -> press(k) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Box(modifier.size(78.dp, 56.dp).clip(RoundedCornerShape(Radii.row)).onFocusChanged { f = it.isFocused }
+        .background(if (f) Pal.FocusBg else Pal.Soft).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Text(label, color = if (f) Pal.OnFocusPill else Pal.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+    }
+}

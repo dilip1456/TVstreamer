@@ -111,28 +111,32 @@ object Cloud {
 
     /** Something synced changed: sync about 10 s after the last change. */
     fun changed() {
-        if (!signedIn) return
+        if (!signedIn || !syncOk()) return
         pending?.cancel()
         pending = scope.launch { delay(DEBOUNCE_MS); runSync() }
     }
 
     /** App start / back in front: sync soon. */
     fun syncSoon(delayMs: Long = 1500) {
-        if (!signedIn) return
+        if (!signedIn || !syncOk()) return
         pending?.cancel()
         pending = scope.launch { delay(delayMs); runSync() }
     }
 
     /** App going to the background: record changes now and try to upload. */
     fun flush() {
-        if (!signedIn) return
+        if (!signedIn || !syncOk()) return
         pending?.cancel()
         pending = scope.launch { runSync() }
     }
 
-    fun syncNow() { pending?.cancel(); pending = scope.launch { runSync() } }
+    /** Only Main syncs to Google; the other profiles stay on this device. */
+    private fun syncOk(): Boolean = repo?.store?.syncAllowed == true
+
+    fun syncNow() { if (!syncOk()) return; pending?.cancel(); pending = scope.launch { runSync() } }
 
     private suspend fun runSync() {
+        if (!syncOk()) return
         try { sync() } catch (e: CancellationException) { throw e } catch (e: Exception) { fail(e) }
     }
 

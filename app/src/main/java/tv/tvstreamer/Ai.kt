@@ -152,8 +152,15 @@ object Ai {
             .toString())
     }
 
+    /** A different profile was opened: nothing of the last profile's suggestions stays in memory. */
+    fun reset() {
+        suggested = emptyList(); feedback = AiFeedbackState(); hadAny = false; pendingFocus = null; lastError = ""
+        shownKeys = emptyList(); shownTitles = emptyList(); lastTry = 0L; lastTrySig = ""
+    }
+
     /** Loads the cached row (if any) so Home shows it at once. Disliked titles are dropped. */
     fun loadCache(repo: Repo) {
+        if (repo.profile == ProfileIds.ADULT) return   // the hidden profile never feeds or shows suggestions
         loadFeedback(repo)
         if (suggested.isNotEmpty()) {
             suggested = AiFeedback.visible(suggested, feedback)
@@ -174,6 +181,7 @@ object Ai {
      * Never throws.
      */
     suspend fun refreshSuggested(repo: Repo, force: Boolean = false) {
+        if (repo.profile == ProfileIds.ADULT) { suggested = emptyList(); return }
         if (!Gemini.enabled) { suggested = emptyList(); return }
         loadCache(repo)
         if (busy) return

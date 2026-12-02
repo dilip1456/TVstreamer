@@ -23,8 +23,8 @@ private val SERIES_CAT = Regex("(?i)(series|serie|séries|tv ?shows?|\\bshows?\\
 
 fun squash(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
-class Repo(private val ctx: Context) {
-    val store = Store(ctx)
+class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
+    val store = Store(ctx, profile)
     val api = Stalker(store)
     /** Movies / series of the selected languages, loaded in the background (see Library). */
     val lib = Library(this)

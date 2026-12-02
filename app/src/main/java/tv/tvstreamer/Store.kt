@@ -7,9 +7,17 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import java.io.File
 
-class Store(ctx: Context) {
-    private val p: SharedPreferences = ctx.getSharedPreferences("data", Context.MODE_PRIVATE)
+class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
+    private val common: SharedPreferences = ctx.getSharedPreferences("data", Context.MODE_PRIVATE)
+    /** Main keeps the original file (nothing to migrate); every other profile has its own. */
+    private val p: SharedPreferences =
+        if (profile == ProfileIds.MAIN) common else ProfilePrefs(common, ctx.getSharedPreferences("data_$profile", Context.MODE_PRIVATE))
     private val dir: File = ctx.filesDir
+    /** Where this profile's own files live (Main: the app folder, as before). */
+    private val ownDir: File = if (profile == ProfileIds.MAIN) ctx.filesDir else File(ctx.filesDir, "profiles/$profile")
+    private fun fileOf(name: String): File = if (name in OWN_FILES) File(ownDir, name) else File(dir, name)
+    /** The Google sync belongs to Main (the other profiles stay on this device). */
+    val syncAllowed: Boolean get() = profile == ProfileIds.MAIN
     private val appCtx: Context = ctx.applicationContext
 
     // Prefs + internal file (always writable) + external file (survives reinstall)
@@ -241,8 +249,8 @@ class Store(ctx: Context) {
      * Synced; default off (a fresh install shows the normal catalog). Playing a locked item still needs the lock password.
      */
     var showAdult: Boolean
-        get() = (p.getString("show_adult", "0") ?: "0") == "1"
-        set(v) { p.edit().putString("show_adult", if (v) "1" else "0").apply() }
+        get() = profile == ProfileIds.ADULT   // 2.0: normal profiles never show adult items; the hidden profile shows only those
+        set(@Suppress("UNUSED_PARAMETER") v) {}
 
     /** Preferred audio language ("" = the stream's default). Synced. */
     var audioLang: String
@@ -507,16 +515,18 @@ class Store(ctx: Context) {
         val STRUCTURED = setOf("fav", "hidden", "custom_cats", "recent", "resume", "lastep", "ch_names")
         /** Never synced. */
         val LOCAL_ONLY = setOf("fav_ch_migrated", "update_declined", "catalog_refresh_hours", "catalog_folded")
+        /** Files that are per profile (the rest of the caches are shared by everyone). */
+        val OWN_FILES = setOf("lib.json", "reminders.json", "live_last_cat.txt", "ai_suggest.json", "ai_feedback.json")
     }
 
-    fun cacheWrite(name: String, text: String) { runCatching { File(dir, name).writeText(text) } }
+    fun cacheWrite(name: String, text: String) { runCatching { val f = fileOf(name); f.parentFile?.mkdirs(); f.writeText(text) } }
     /**
      * 1.72: save without ever leaving a half-written file: write [name].tmp, keep the current file as [name].bak,
      * then rename the new one into place (a rename is all-or-nothing). See [cacheReadBackup].
      */
-    fun cacheWriteSafe(name: String, text: String) { runCatching { SafeFile.write(File(dir, name), text) } }
+    fun cacheWriteSafe(name: String, text: String) { runCatching { SafeFile.write(fileOf(name), text) } }
     /** The previous good copy kept by [cacheWriteSafe]. */
-    fun cacheReadBackup(name: String): String? = runCatching { SafeFile.readBackup(File(dir, name)) }.getOrNull()
+    fun cacheReadBackup(name: String): String? = runCatching { SafeFile.readBackup(fileOf(name)) }.getOrNull()
     /**
      * 1.99.9: a second copy of the small caches (channel list, sort, guide) in shared storage next to config.json, so a
      * reinstall (which wipes the app's own folder) does not mean downloading everything again. Only works where the app
@@ -527,12 +537,12 @@ class Store(ctx: Context) {
     fun mirrorRead(name: String): String? =
         runCatching { File(mirrorDir, name).takeIf { it.exists() }?.readText() }.getOrNull()
     fun mirrorReadBackup(name: String): String? = runCatching { SafeFile.readBackup(File(mirrorDir, name)) }.getOrNull()
-    fun cacheFile(name: String): File = File(dir, name)
+    fun cacheFile(name: String): File = fileOf(name)
     /** A folder in the app's cache (Android may clear it; everything there can be fetched again). */
     fun cacheDir(name: String): File = File(appCtx.cacheDir, name)
-    fun cacheDelete(name: String) { runCatching { File(dir, name).delete() } }
+    fun cacheDelete(name: String) { runCatching { fileOf(name).delete() } }
     fun cacheRead(name: String): String? =
-        runCatching { File(dir, name).takeIf { it.exists() }?.readText() }.getOrNull()
+        runCatching { fileOf(name).takeIf { it.exists() }?.readText() }.getOrNull()
 }
 
 /** All-or-nothing file saves (1.72): the old copy stays as name.bak until the new one is fully on disk. */

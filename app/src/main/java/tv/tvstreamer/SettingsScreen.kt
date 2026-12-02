@@ -96,7 +96,7 @@ object SettingsLabels {
     const val CLEAR_INFO = "Clear Movie Info Cache"
 
     val ALL = listOf(GOOGLE_ACCOUNT, SYNC_NOW, SIGN_IN, SIGN_OUT, PORTAL_URL, MAC, SERIAL, LOCK_PASSWORD, SAVE_RELOAD,
-        CATALOG_SELECTOR, DEFAULT_WATCHLIST, MANAGE_WATCHLISTS, SENSITIVE, REFRESH_INTERVAL, REFRESH_LIBRARY, STOP_LOADING, RESUME_LOADING, CONFIRM_REFRESH,
+        CATALOG_SELECTOR, DEFAULT_WATCHLIST, MANAGE_WATCHLISTS, REFRESH_INTERVAL, REFRESH_LIBRARY, STOP_LOADING, RESUME_LOADING, CONFIRM_REFRESH,
         CLEAR_HISTORY, CLEAR_DAY, CLEAR_ALL, CANCEL, LANG_MOVIES, LANG_SERIES, LANG_LIVE, AUTOPLAY, PICTURE,
         PHONE_ORIENTATION, SUB_SIZE, RESET_TRACKS, TMDB, OMDB, OS_KEY, OS_USER, OS_PASS, SUBDL, GEMINI, SAVE_TEST,
         ABOUT_KEYS, THEME, REMOTE, UPDATE_MODE, CHECK_UPDATE, PORTAL_REPLIES, LINK_DIAG, CLEAR_INFO)
@@ -201,10 +201,6 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit) {
                 // 1.97: several watchlists; Add to Watchlist uses the default one
                 SettingRow(L.DEFAULT_WATCHLIST, repo.defaultList().name) { wlPage = "default" }
                 SettingRow(L.MANAGE_WATCHLISTS, repo.watchLists.size.let { if (it == 1) "1 list" else "$it lists" }) { wlPage = "manage" }
-                SettingRow(L.SENSITIVE, if (repo.showAdult) "On" else "Off") {
-                    repo.showAdult = !repo.showAdult
-                    note = if (repo.showAdult) "Only password-controlled movies, series and channels are shown. History is not saved in this mode." else "Sensitive content is hidden. Normal catalog is shown."
-                }
                 var hours by remember { mutableStateOf(s.catalogRefreshHours) }
                 SettingRow(L.REFRESH_INTERVAL, "Every $hours hours") {
                     hours = CatalogStale.HOURS[(CatalogStale.HOURS.indexOf(hours).let { if (it < 0) 0 else it } + 1) % CatalogStale.HOURS.size]

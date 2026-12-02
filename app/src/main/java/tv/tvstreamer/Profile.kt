@@ -54,6 +54,8 @@ fun isLeanback(ctx: Context): Boolean {
 object AppUi {
     /** The account menu (avatar) is open. */
     var accountMenu by mutableStateOf(false)
+    /** Back to the profile picker (set by the activity). */
+    var switchProfile: () -> Unit = {}
     /** Phone layout: floating bottom bar instead of the top tabs. */
     var phoneNav by mutableStateOf(false)
     /** Bumped each time the search overlay closes, so the screen can put focus back where search was opened. */
@@ -169,6 +171,7 @@ fun AccountMenu(store: Store, go: (Screen) -> Unit, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             MenuEntry("Settings", { onClose(); go(Screen.Settings) }, Modifier.focusRequester(first))
+            MenuEntry("Switch profile", { onClose(); AppUi.switchProfile() })
             if (Cloud.signedIn) MenuEntry(if (Cloud.busy) "Syncing…" else "Sync Now" + syncAgo(), { Cloud.syncNow() })
             if (!Cloud.signedIn) MenuEntry("Sign In with Google", { onClose(); go(Screen.Account) })
             MenuEntry(OverlayLook.UPDATE_NOW, {
