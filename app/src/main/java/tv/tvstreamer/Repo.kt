@@ -90,13 +90,13 @@ class Repo(private val ctx: Context) {
         rawChannels = raw
         rawByKey = raw.associateBy { it.key }
         applyNames()
-        liveIndex.ensure(raw, cats)   // no-op when the saved sort matched; else sorts in the background
+        // 2.0: nothing heavy on launch. The Live screens call ensure() / prewarm when they open.
+        if (liveOpen) { liveIndex.ensure(raw, cats); prewarmLive() }
         bg.launch { refreshLiveGroupKeys() }
-        prewarmLive()
     }
 
     /** Type and language of every channel (worked out off the main thread, saved on disk). */
-    val liveIndex = LiveIndex(store).also { it.onReady = { prewarmLive() } }
+    val liveIndex = LiveIndex(store).also { it.onReady = { if (liveOpen) prewarmLive() } }
 
     /** When channels and categories were last read from the portal (from live.json). */
     var listsAt by mutableStateOf(0L)

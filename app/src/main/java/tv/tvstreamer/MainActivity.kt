@@ -32,6 +32,8 @@ sealed interface Screen {
     object MoviesTab : Screen
     object SeriesTab : Screen
     object Live : Screen
+    /** Classic Live TV list with show / hide, folders and ordering (TV browse links here). */
+    object LiveOrganize : Screen
     object Search : Screen
     object Settings : Screen
     object Categories : Screen
@@ -221,6 +223,7 @@ fun App(repo: Repo) {
             is Screen.Grid -> s.back
             is Screen.Pool -> s.back
             is Screen.Languages -> s.back
+            Screen.LiveOrganize -> Screen.Live
             Screen.Remote -> Screen.Settings
             Screen.Account -> Screen.Settings
             Screen.Categories -> if (AppUi.phoneNav) Screen.Settings else Screen.Home
@@ -370,7 +373,8 @@ fun App(repo: Repo) {
                     Screen.Home -> Catalog(repo, "home", go, open, play, tick)
                     Screen.MoviesTab -> Catalog(repo, "movies", go, open, play, tick)
                     Screen.SeriesTab -> Catalog(repo, "series", go, open, play, tick)
-                    Screen.Live -> Live(repo, play, go) { search.open = true }
+                    Screen.Live -> if (rememberIsTv() && !AppUi.phoneNav) LiveBrowse(repo, play, go) { search.open = true } else Live(repo, play, go) { search.open = true }
+                    Screen.LiveOrganize -> Live(repo, play, go) { search.open = true }
                     Screen.Search -> Catalog(repo, "home", go, open, play, tick)
                     Screen.Settings -> SettingsScreen(repo, go)
                     Screen.Categories -> CategoriesScreen(repo, go)
@@ -418,7 +422,7 @@ fun App(repo: Repo) {
                 current = when (cur) {
                     Screen.MoviesTab -> RailEntry.MOVIES
                     Screen.SeriesTab -> RailEntry.SERIES
-                    Screen.Live -> RailEntry.LIVE
+                    Screen.Live, Screen.LiveOrganize -> RailEntry.LIVE
                     else -> RailEntry.HOME
                 },
                 onPick = { e ->
