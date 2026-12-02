@@ -37,11 +37,11 @@ import kotlinx.coroutines.withContext
  */
 object SettingsNav {
     enum class Sec(val title: String) {
-        SHARED("All Profiles"), ACCOUNT("Account"), PORTAL("Portal"), LIBRARY("Library"), PLAYBACK("Playback"),
+        SHARED("Common"), ACCOUNT("Account"), PORTAL("Portal"), LIBRARY("Library"), PLAYBACK("Playback"),
         KEYS("API Keys"), APP("App")
     }
-    /** What the list shows: the Google account, portal (endpoint, MAC, serial) and API keys are shared by every profile, so they sit in one place. */
-    val ALL = listOf(Sec.SHARED, Sec.LIBRARY, Sec.PLAYBACK, Sec.APP)
+    /** Per profile sections. The common ones (Google account, endpoint, MAC, serial) live behind the gear on the profile screen. */
+    val ALL = listOf(Sec.LIBRARY, Sec.PLAYBACK, Sec.KEYS, Sec.APP)
 
     /** Back: from a section's rows up to the section list (TV) / the list of sections (phone); from there, leave. */
     fun back(inDetail: Boolean): Boolean = inDetail   // true = handled here (go up one level)
@@ -131,7 +131,7 @@ fun SettingRow(title: String, value: String = "", modifier: Modifier = Modifier,
 }
 
 @Composable
-fun SettingsScreen(repo: Repo, go: (Screen) -> Unit) {
+fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false) {
     val s = repo.store
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -157,12 +157,12 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit) {
     var note by remember { mutableStateOf("") }
     var learn by remember { mutableStateOf<Pair<String, String>?>(null) }
     var wlPage by remember { mutableStateOf("") }
-    var sec by remember { mutableStateOf(if (split) SettingsNav.Sec.SHARED else null) }
+    var sec by remember { mutableStateOf(if (split) SettingsNav.Sec.LIBRARY else null) }
     var inDetail by remember { mutableStateOf(false) }
     val secFr = remember { SettingsNav.ALL.associateWith { FocusRequester() } }
     val detailFr = remember { FocusRequester() }
     LaunchedEffect(Unit) { portal = s.portal; mac = s.mac; serial = s.serial; pw = s.password }
-    LaunchedEffect(Unit) { if (tv) { delay(150); runCatching { secFr.getValue(SettingsNav.Sec.SHARED).requestFocus() } } }
+    LaunchedEffect(Unit) { if (tv) { delay(150); runCatching { secFr.getValue(SettingsNav.Sec.LIBRARY).requestFocus() } } }
     fun link(name: String, url: String) {
         note = if (openUrl(ctx, url)) "Opened $name in the browser" else "No browser here. Open $url on a phone"
     }
@@ -178,15 +178,12 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit) {
         val L = SettingsLabels
         when (which) {
             SettingsNav.Sec.SHARED -> {
-                Label("Shared by every profile. Each profile keeps its own favourites, history, languages and look.", Ts.SECONDARY, Pal.Dim, maxLines = 3)
+                Label("Common to every profile. Everything else is saved per profile.", Ts.SECONDARY, Pal.Dim, maxLines = 3)
                 Label("Google account", Ts.HEAD, Pal.Text)
                 Detail(SettingsNav.Sec.ACCOUNT, first)
                 Spacer(Modifier.height(8.dp))
                 Label("Portal, endpoint, MAC and serial", Ts.HEAD, Pal.Text)
                 Detail(SettingsNav.Sec.PORTAL, Modifier)
-                Spacer(Modifier.height(8.dp))
-                Label("API keys", Ts.HEAD, Pal.Text)
-                Detail(SettingsNav.Sec.KEYS, Modifier)
             }
             SettingsNav.Sec.ACCOUNT -> {
                 SettingRow(L.GOOGLE_ACCOUNT, if (Cloud.signedIn) Cloud.email.ifEmpty { "Signed in" } else "Not signed in", first) { go(Screen.Account) }
@@ -205,7 +202,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit) {
                     keyboard?.hide()
                     s.portal = portal; s.mac = mac.trim().uppercase(); s.serial = serial.trim(); s.password = pw
                     note = "Saved. Reloading…"
-                    scope.launch { repo.api.reset(); repo.load(force = true); note = repo.status.ifEmpty { "Loaded" } }
+                    scope.launch { repo.api.reset(); if (commonOnly) note = "Saved" else { repo.load(force = true); note = repo.status.ifEmpty { "Loaded" } } }
                 }, primary = true)
             }
             SettingsNav.Sec.LIBRARY -> {
@@ -324,6 +321,20 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit) {
         }
     }
 
+    if (commonOnly) {
+        // Opened from the profile screen: no profile is open yet, so only the common details
+        LaunchedEffect(Unit) { delay(150); runCatching { detailFr.requestFocus() } }
+        Box(Modifier.fillMaxSize().background(Pal.Bg), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Common settings", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
+                if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Detail(SettingsNav.Sec.SHARED, Modifier.focusRequester(detailFr))
+                Spacer(Modifier.height(40.dp))
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
         if (split) Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {

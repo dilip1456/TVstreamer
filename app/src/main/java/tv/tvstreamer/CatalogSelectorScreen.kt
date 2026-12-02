@@ -99,7 +99,10 @@ fun CatalogSelectorScreen(repo: Repo, go: (Screen) -> Unit) {
     }
     val columns = mapOf(CatalogSelector.MOVIES to vod.first, CatalogSelector.SERIES to vod.second, CatalogSelector.LIVE to live)
     fun on(key: String) = repo.groupOn(key)
-    val trees = remember(columns, catLang, langOrder) { columns.mapValues { (sec, g) -> treeOf(sec, g) } }
+    // All / Selected / Hidden (categories): the list is decided at the click, so unticking a row does not make it vanish
+    var catFilter by remember { mutableIntStateOf(TickFilter.ALL) }
+    var catKeep by remember { mutableStateOf<Set<String>?>(null) }
+    val trees = remember(columns, catLang, langOrder, catKeep) { columns.mapValues { (sec, g) -> treeOf(sec, catKeep?.let { k -> g.filter { it.key in k } } ?: g) } }
     // Which parents are open, per column and step; a lone parent starts open
     val open = remember { mutableStateMapOf<String, Set<String>>() }
     /** Apply a tick change: turn keys on, then off (titles for the stored groups). */
@@ -151,6 +154,7 @@ fun CatalogSelectorScreen(repo: Repo, go: (Screen) -> Unit) {
                         PillButton((if (mode == LiveModes.DEFAULT) "Default" else mode) + "  ▾", { modes = true },
                             selected = true, compact = true, size = Ts.HEAD)
                         PillButton(CatalogSelector.langLabel(savedLangs), { goStep(0) }, compact = true, size = Ts.HEAD)
+                        FilterChips(catFilter, { w -> catFilter = w; catKeep = TickFilter.keep(w, columns.values.flatten().map { it.key }, ::on) })
                     }
                     Spacer(Modifier.height(10.dp))
                     Columns(trees, tv, firstFr, summary = false, on = ::on, open = open, openKey = "1|",
@@ -196,12 +200,16 @@ private fun StepDots(step: Int, tv: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun LanguageStep(rows: List<CatalogSelector.Lang>, sel: Set<String>, tv: Boolean, firstFr: FocusRequester, set: (Set<String>) -> Unit) {
+private fun LanguageStep(allRows: List<CatalogSelector.Lang>, sel: Set<String>, tv: Boolean, firstFr: FocusRequester, set: (Set<String>) -> Unit) {
+    var which by remember { mutableIntStateOf(TickFilter.ALL) }
+    var keep by remember { mutableStateOf<Set<String>?>(null) }
+    val rows = if (keep == null) allRows else allRows.filter { it.name in keep!! }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(bottom = 10.dp)) {
             PillButton("Select All", { set(rows.map { it.name }.toSet()) }, compact = true, size = Ts.HEAD)
             PillButton("Select None", { set(emptySet()) }, compact = true, size = Ts.HEAD)
+            FilterChips(which, { w -> which = w; keep = TickFilter.keep(w, allRows.map { it.name }) { it in sel } }, hiddenLabel = "Not selected")
             Text(if (sel.isEmpty()) "All languages" else "${sel.size} selected", color = Pal.Dim, fontSize = Ts.SECONDARY.sp)
         }
         if (rows.isEmpty()) {

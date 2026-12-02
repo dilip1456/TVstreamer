@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -47,7 +50,18 @@ fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
     var confirmDelete by remember { mutableStateOf<Profile?>(null) }
     val kb = LocalSoftwareKeyboardController.current
     val firstFr = remember { FocusRequester() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var view by remember { mutableStateOf("picker") }   // picker, common (Google account, endpoint, MAC, serial), account
     fun reload() { list = ps.list() }
+    if (view != "picker") {
+        // The common details are not part of any profile, so they open from here with the Main profile's data store
+        val tmp = remember { Repo(ctx.applicationContext, ProfileIds.MAIN) }
+        LaunchedEffect(Unit) { Cloud.init(ctx.applicationContext, tmp) }
+        androidx.activity.compose.BackHandler { view = if (view == "account") "common" else "picker" }
+        if (view == "account") AccountScreen(tmp) { view = "common" }
+        else SettingsScreen(tmp, { s -> if (s is Screen.Account) view = "account" }, commonOnly = true)
+        return
+    }
     LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }
 
     fun open(p: Profile) {
@@ -56,6 +70,7 @@ fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().background(Pal.Bg), contentAlignment = Alignment.Center) {
+        GearButton(Modifier.align(Alignment.TopEnd).padding(16.dp)) { view = "common" }
         Column(Modifier.widthIn(max = 920.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
             KeyboardGate(Modifier.widthIn(max = 520.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp)) { inner ->
                 androidx.compose.material3.TextField(
@@ -75,7 +90,8 @@ fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
                     modifier = inner.fillMaxWidth()
                 )
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // One row; it scrolls sideways when there are more profiles than the screen is wide
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Top) {
                 list.forEachIndexed { i, p ->
                     ProfileTile(p.name, p.color, if (p.hasPin) "🔒" else "", if (i == 0) Modifier.focusRequester(firstFr) else Modifier) { open(p) }
                 }
@@ -125,9 +141,19 @@ fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
 }
 
 @Composable
+private fun GearButton(modifier: Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Box(modifier.size(48.dp).clip(CircleShape).onFocusChanged { f = it.isFocused }
+        .background(if (f) Pal.FocusBg else Pal.Soft).clickable(onClick = onClick)
+        .semantics { contentDescription = "Common settings" }, contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Text("⚙", color = if (f) Pal.OnFocusPill else Pal.Text, fontSize = 24.sp)
+    }
+}
+
+@Composable
 private fun ProfileTile(name: String, color: Int, badge: String, modifier: Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Column(modifier.width(120.dp).clip(RoundedCornerShape(Radii.card)).onFocusChanged { f = it.isFocused }
+    Column(modifier.width(100.dp).clip(RoundedCornerShape(Radii.card)).onFocusChanged { f = it.isFocused }
         .background(if (f) Pal.FocusBg else Color.Transparent).clickable(onClick = onClick).padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(84.dp).clip(CircleShape).background(Color(color)), contentAlignment = Alignment.Center) {

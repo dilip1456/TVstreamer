@@ -27,6 +27,8 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
 
     // Prefs + internal file (always writable) + external file (survives reinstall)
     private val sec: SharedPreferences = ctx.getSharedPreferences("secure", Context.MODE_PRIVATE)
+    /** API keys and logins for subtitles / metadata / AI: one set per profile (Main keeps the original file). The portal login above is common. */
+    private val keys: SharedPreferences = if (profile == ProfileIds.MAIN) sec else ctx.getSharedPreferences("secure_$profile", Context.MODE_PRIVATE)
     private val internalCfg: File = File(dir, "config.json")
     private val externalCfg: File = File(Environment.getExternalStorageDirectory(), "TVStreamer/config.json")
 
@@ -279,29 +281,29 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
 
     /** OpenSubtitles.com API key (the user's own, optional). Private prefs only, never in the repo; synced with the other keys. */
     var osKey: String
-        get() = sec.getString("os_key", "") ?: ""
-        set(v) { sec.edit().putString("os_key", v.trim()).apply() }
+        get() = keys.getString("os_key", "") ?: ""
+        set(v) { keys.edit().putString("os_key", v.trim()).apply() }
 
     /** Optional OpenSubtitles login (20 downloads a day instead of 5). Private prefs only; not synced. */
     var osUser: String
-        get() = sec.getString("os_user", "") ?: ""
-        set(v) { sec.edit().putString("os_user", v.trim()).remove("os_token").remove("os_login_failed").apply() }
+        get() = keys.getString("os_user", "") ?: ""
+        set(v) { keys.edit().putString("os_user", v.trim()).remove("os_token").remove("os_login_failed").apply() }
     var osPass: String
-        get() = sec.getString("os_pass", "") ?: ""
-        set(v) { sec.edit().putString("os_pass", v).remove("os_token").remove("os_login_failed").apply() }
+        get() = keys.getString("os_pass", "") ?: ""
+        set(v) { keys.edit().putString("os_pass", v).remove("os_token").remove("os_login_failed").apply() }
     var osToken: String
-        get() = sec.getString("os_token", "") ?: ""
-        set(v) { sec.edit().putString("os_token", v).apply() }
+        get() = keys.getString("os_token", "") ?: ""
+        set(v) { keys.edit().putString("os_token", v).apply() }
     var osTokenUntil: Long
-        get() = sec.getLong("os_token_until", 0)
-        set(v) { sec.edit().putLong("os_token_until", v).apply() }
+        get() = keys.getLong("os_token_until", 0)
+        set(v) { keys.edit().putLong("os_token_until", v).apply() }
     var osLoginFailed: String
-        get() = sec.getString("os_login_failed", "") ?: ""
-        set(v) { sec.edit().putString("os_login_failed", v).apply() }
+        get() = keys.getString("os_login_failed", "") ?: ""
+        set(v) { keys.edit().putString("os_login_failed", v).apply() }
     /** SubDL API key (the user's own, optional). Private prefs; synced with the other keys. */
     var subdlKey: String
-        get() = sec.getString("subdl_key", "") ?: ""
-        set(v) { sec.edit().putString("subdl_key", v.trim()).apply() }
+        get() = keys.getString("subdl_key", "") ?: ""
+        set(v) { keys.edit().putString("subdl_key", v.trim()).apply() }
     /** "Daily quota used up until" per subtitle source (epoch ms). */
     var osQuotaUntil: Long
         get() = p.getLong("os_quota_until", 0)
@@ -312,21 +314,21 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
 
     /** TMDB v3 API key (or v4 read token) and optional OMDb key. Stored only in the private "secure" prefs, never in the repo. */
     var tmdbKey: String
-        get() = sec.getString("tmdb_key", "") ?: ""
-        set(v) { sec.edit().putString("tmdb_key", v.trim()).apply() }
+        get() = keys.getString("tmdb_key", "") ?: ""
+        set(v) { keys.edit().putString("tmdb_key", v.trim()).apply() }
 
     var omdbKey: String
-        get() = sec.getString("omdb_key", "") ?: ""
-        set(v) { sec.edit().putString("omdb_key", v.trim()).apply() }
+        get() = keys.getString("omdb_key", "") ?: ""
+        set(v) { keys.edit().putString("omdb_key", v.trim()).apply() }
 
     /** Encrypted prefs (Android Keystore AES-256) for the Gemini key; app-private plain prefs if the device can't encrypt. */
     private val enc: SharedPreferences by lazy {
         runCatching {
             val mk = androidx.security.crypto.MasterKey.Builder(appCtx).setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM).build()
-            androidx.security.crypto.EncryptedSharedPreferences.create(appCtx, "secure_ai", mk,
+            androidx.security.crypto.EncryptedSharedPreferences.create(appCtx, if (profile == ProfileIds.MAIN) "secure_ai" else "secure_ai_$profile", mk,
                 androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
-        }.getOrElse { sec }
+        }.getOrElse { keys }
     }
 
     /** The user's own Google Gemini API key (Settings > AI). Never in the repo; synced with the other keys. */
@@ -447,7 +449,7 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     private val watcher = SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
         if (!muted && k != null && k !in LOCAL_ONLY) onChange?.invoke()
     }
-    init { p.registerOnSharedPreferenceChangeListener(watcher); sec.registerOnSharedPreferenceChangeListener(watcher) }
+    init { p.registerOnSharedPreferenceChangeListener(watcher); sec.registerOnSharedPreferenceChangeListener(watcher); keys.registerOnSharedPreferenceChangeListener(watcher) }
 
     private fun prefStrings(): Map<String, String> = p.all.filter { (k, v) ->
         v is String && k !in STRUCTURED && !k.startsWith("order_") && !k.startsWith("langs_") && k !in LOCAL_ONLY

@@ -1619,6 +1619,8 @@ fun LanguagesScreen(repo: Repo, tab: String, onBack: () -> Unit) {
     val unit = if (liveTab) "channel" else lib.countUnit
     var sel by remember { mutableStateOf((if (liveTab) repo.liveLangs else lib.selected(tab)) ?: emptySet()) }
     val firstFr = remember { FocusRequester() }
+    var langFilter by remember { mutableIntStateOf(TickFilter.ALL) }
+    var langKeep by remember { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }
     fun save(v: Set<String>) {
         sel = v
@@ -1650,9 +1652,10 @@ fun LanguagesScreen(repo: Repo, tab: String, onBack: () -> Unit) {
                         PillButton("Select all", { save(langs.map { it.first }.toSet()) }, size = Ts.HEAD)
                         PillButton("Select none", { save(emptySet()) }, size = Ts.HEAD)
                     }
+                    FilterChips(langFilter, { w -> langFilter = w; langKeep = TickFilter.keep(w, langs.map { it.first }) { it in sel } }, hiddenLabel = "Not selected")
                 }
             }
-            items(langs, key = { it.first }) { (l, n) ->
+            items(langs.filter { langKeep == null || it.first in langKeep!! }, key = { it.first }) { (l, n) ->
                 val on = l in sel
                 Row(Modifier.fillMaxWidth().focusCard({ save(if (on) sel - l else sel + l) }, scale = 1.02f)
                     .background(if (on) Pal.Primary.copy(alpha = 0.22f) else Pal.Soft).padding(horizontal = 14.dp, vertical = 10.dp),
