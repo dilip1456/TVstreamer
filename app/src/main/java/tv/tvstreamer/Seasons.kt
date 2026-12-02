@@ -71,7 +71,7 @@ class Seasons(private val api: Stalker, private val dir: File, private val now: 
 
     private fun file(series: Item): File {
         val safe = series.key.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
-        return File(dir, "s_${safe}_${series.key.hashCode().toUInt()}.json")
+        return File(dir, "s2_${safe}_${series.key.hashCode().toUInt()}.json")   // s2: earlier copies could hold only the first page of a season
     }
 
     private fun read(series: Item): Saved? = mem[series.key] ?: runCatching {

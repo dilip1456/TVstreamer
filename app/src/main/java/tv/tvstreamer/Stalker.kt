@@ -402,12 +402,32 @@ class Stalker(private val store: Store) {
         s.eps?.let { return it }
         val seriesId = series.id
         val sid = s.sid
-        val epResp = call("type=vod&action=get_ordered_list&movie_id=${enc(seriesId)}&season_id=${enc(sid)}&episode_id=0")
-        val epJs = epResp.opt("js")
-        val eps = when (epJs) {
-            is JSONObject -> epJs.optJSONArray("data") ?: JSONArray()
-            is JSONArray -> epJs
-            else -> JSONArray()
+        // Every page of the season (the portal returns ~14 episodes per page), not just the first
+        val eps = JSONArray()
+        val seen = HashSet<String>()
+        var page = 1
+        while (page <= 60) {
+            val epResp = call("type=vod&action=get_ordered_list&movie_id=${enc(seriesId)}&season_id=${enc(sid)}&episode_id=0&p=$page")
+            val epJs = epResp.opt("js")
+            val pageArr = when (epJs) {
+                is JSONObject -> epJs.optJSONArray("data") ?: JSONArray()
+                is JSONArray -> epJs
+                else -> JSONArray()
+            }
+            if (pageArr.length() == 0) break
+            var added = 0
+            for (i in 0 until pageArr.length()) {
+                val o = pageArr.optJSONObject(i) ?: continue
+                // A portal that ignores the page number repeats page 1: stop when nothing new comes
+                val sig = o.optString("id").ifEmpty { o.optString("cmd") + "|" + o.optString("name") }
+                if (seen.add(sig)) { eps.put(o); added++ }
+            }
+            if (added == 0) break
+            val total = (epJs as? JSONObject)?.optInt("total_items", 0) ?: 0
+            if (total > 0 && eps.length() >= total) break
+            val per = (epJs as? JSONObject)?.optInt("max_page_items", 0) ?: 0
+            if (per > 0 && pageArr.length() < per) break
+            page++
         }
         val out = mutableListOf<Item>()
         for (e in 0 until eps.length()) {
