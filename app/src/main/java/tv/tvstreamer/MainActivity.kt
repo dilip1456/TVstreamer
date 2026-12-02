@@ -28,6 +28,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 
 sealed interface Screen {
@@ -420,7 +423,7 @@ fun App(repo: Repo) {
             // Phone: a swipe that starts at the left edge and goes right opens the side menu (nothing is consumed)
             .pointerInput(phone, cur is Screen.Play) {
                 if (!phone || cur is Screen.Play) return@pointerInput
-                androidx.compose.foundation.gestures.awaitEachGesture {
+                awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                     if (down.position.x > edgePx || SideMenu.open) return@awaitEachGesture
                     var opened = false
