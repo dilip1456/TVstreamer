@@ -62,7 +62,18 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
         } else { remember { runCatching { onCommon() } }; CommonSettings(onAccount = { view = "account" }, onDone = { view = "picker" }) }
         return
     }
-    LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }
+    val focusId = list.firstOrNull { it.id == ps.last }?.id ?: list.firstOrNull()?.id
+    LaunchedEffect(focusId) { delay(120); runCatching { firstFr.requestFocus() } }
+    // Every time the profiles show: pull the list from Google (names, colours, PINs, secret phrase), then show it
+    LaunchedEffect(Unit) {
+        runCatching { onCommon() }
+        if (Cloud.signedIn) {
+            Cloud.syncNow(); delay(600)
+            var n = 0
+            while (Cloud.busy && n++ < 40) delay(500)
+            reload()
+        }
+    }
 
     fun open(p: Profile) {
         if (manage) { menuFor = p; return }
@@ -93,7 +104,7 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
             // One row; it scrolls sideways when there are more profiles than the screen is wide
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Top) {
                 list.forEachIndexed { i, p ->
-                    ProfileTile(p.name, p.color, if (p.hasPin) "🔒" else "", if (i == 0) Modifier.focusRequester(firstFr) else Modifier) { open(p) }
+                    ProfileTile(p.name, p.color, if (p.hasPin) "🔒" else "", if (p.id == focusId) Modifier.focusRequester(firstFr) else Modifier) { open(p) }
                 }
                 if (list.size < 6) ProfileTile("Add profile", 0xFF3A4252.toInt(), "+", Modifier) { adding = true }
             }
@@ -287,6 +298,7 @@ fun CommonSettings(onAccount: () -> Unit, onDone: () -> Unit) {
             PillButton("Back", onDone)
             if (crash.isNotEmpty()) {
                 androidx.compose.material3.Text("Last crash report", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
+                PillButton("Copy report", { note = if (copyText(ctx, "Crash report", crash)) "Report copied to the clipboard" else "Could not copy" })
                 androidx.compose.material3.Text(crash.take(1500), color = Pal.Dim, fontSize = 11.sp)
             }
             Spacer(Modifier.height(40.dp))

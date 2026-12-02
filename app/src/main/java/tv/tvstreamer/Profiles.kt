@@ -68,14 +68,24 @@ class ProfileStore(ctx: Context) {
     fun get(id: String): Profile? = list().firstOrNull { it.id == id }
 
     /** Profile list as id -> JSON for Google sync (no hidden profile, no secret phrase). */
-    fun exportJson(): Map<String, String> = list().filter { it.id != ProfileIds.ADULT }.associate {
-        it.id to JSONObject().put("id", it.id).put("name", it.name).put("color", it.color).put("salt", it.pinSalt).put("pin", it.pinHash).toString()
+    fun exportJson(): Map<String, String> {
+        val m = LinkedHashMap<String, String>()
+        list().filter { it.id != ProfileIds.ADULT }.forEach {
+            m[it.id] = JSONObject().put("id", it.id).put("name", it.name).put("color", it.color).put("salt", it.pinSalt).put("pin", it.pinHash).toString()
+        }
+        // The owner's own secret phrase travels as a salted hash only; never the words
+        val ph = p.getString("phrase", "") ?: ""
+        if (ph.isNotEmpty()) m["_phrase"] = JSONObject().put("salt", p.getString("phrase_salt", "") ?: "").put("hash", ph).toString()
+        return m
     }
 
     /** Replaces the list with what other devices synced. Main always stays. Empty input changes nothing. */
     fun importJson(m: Map<String, String>) {
         if (m.isEmpty()) return
-        val l = m.values.mapNotNull { j -> runCatching { JSONObject(j) }.getOrNull() }
+        m["_phrase"]?.let { j -> runCatching { JSONObject(j) }.getOrNull()?.let { o ->
+            if (o.optString("hash").isNotEmpty()) p.edit().putString("phrase_salt", o.optString("salt")).putString("phrase", o.optString("hash")).apply()
+        } }
+        val l = m.filterKeys { it != "_phrase" }.values.mapNotNull { j -> runCatching { JSONObject(j) }.getOrNull() }
             .map { o -> Profile(o.optString("id"), o.optString("name"), o.optInt("color", ProfileColors.ALL[0]), o.optString("salt"), o.optString("pin")) }
             .filter { it.id.isNotEmpty() && it.name.isNotEmpty() && it.id != ProfileIds.ADULT }
             .sortedWith(compareBy({ it.id != ProfileIds.MAIN }, { it.id.removePrefix("p").toIntOrNull() ?: 0 }))
@@ -168,5 +178,7 @@ class ProfileStore(ctx: Context) {
 object ProfileGate {
     @Volatile var current: String? = null
     @Volatile var lastKeyAt: Long = 0L
+    /** Set by Switch profile so the picker shows instead of opening the last profile again. */
+    @Volatile var skipAuto = false
     const val ADULT_IDLE_MS = 10 * 60 * 1000L
 }

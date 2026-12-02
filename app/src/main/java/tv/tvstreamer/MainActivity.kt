@@ -79,7 +79,9 @@ class MainActivity : ComponentActivity() {
         askStorageOnce()
         val ps = ProfileStore(applicationContext)
         // The picker opens every time the app starts (and from Switch profile)
-        AppUi.switchProfile = { ProfileGate.current = null; recreate() }
+        AppUi.switchProfile = { ProfileGate.current = null; ProfileGate.skipAuto = true; recreate() }
+        // Open the last used profile straight away (not when it has a PIN, and not after Switch profile)
+        if (ProfileGate.current == null && !ProfileGate.skipAuto) ps.get(ps.last)?.takeIf { !it.hasPin }?.let { ProfileGate.current = it.id }
         ProfileGate.current?.let { startProfile(it) }
         AppUi.phoneNav = !isLeanback(this)
         // Phone / tablet: keep browsing in portrait. The player may switch to landscape; it restores portrait on exit.

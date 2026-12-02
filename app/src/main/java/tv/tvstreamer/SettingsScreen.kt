@@ -305,7 +305,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                     updateMode = updateMode.next(); s.updateMode = updateMode; note = updateMode.detail
                 }
                 CrashNote.last(ctx).takeIf { it.isNotEmpty() }?.let { c ->
-                    SettingRow("Last crash report", c.lineSequence().firstOrNull().orEmpty()) { note = c.take(700) }
+                    SettingRow("Last crash report", c.lineSequence().firstOrNull().orEmpty()) { note = if (copyText(ctx, "Crash report", c)) "Report copied to the clipboard" else c.take(700) }
                 }
                 SettingRow(L.CHECK_UPDATE, Updater.statusLine()) {
                     note = "Checking for updates…"

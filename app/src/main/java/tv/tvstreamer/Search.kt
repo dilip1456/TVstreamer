@@ -245,7 +245,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
     }
     val voice = rememberVoiceInput(
         onPartial = { heard = it },
-        onText = { handle(it) },
+        onText = { t -> heard = ""; st.aiItems = emptyList(); st.aiMsg = ""; st.query = t.trim() },   // spoken words search this app only
         onStatus = { m ->
             status = when (m) {
                 NO_VOICE -> if (Gemini.enabled) "Voice input isn't available here. Type your request and press ✨ Ask AI." else m
