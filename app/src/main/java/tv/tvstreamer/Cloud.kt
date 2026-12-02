@@ -81,7 +81,9 @@ object Cloud {
     var encrypted = true
         private set
 
+    private lateinit var appCtx: Context
     fun init(ctx: Context, r: Repo) {
+        appCtx = ctx.applicationContext
         if (::acct.isInitialized) { repo = r; hook(r); return }
         repo = r
         acct = try {
@@ -261,7 +263,7 @@ object Cloud {
         }
     }
 
-    private fun readLocal(r: Repo): SyncLocal = r.store.syncRead(syncSecrets).copy(fixes = Tmdb.overridesSnapshot())
+    private fun readLocal(r: Repo): SyncLocal = r.store.syncRead(syncSecrets).copy(fixes = Tmdb.overridesSnapshot(), profiles = ProfileStore(appCtx).exportJson())
 
     // ---------- Sync ----------
 
@@ -328,6 +330,7 @@ object Cloud {
 
     private suspend fun apply(r: Repo, l: SyncLocal, withSecrets: Boolean) {
         val loginChanged = r.store.syncWrite(l, withSecrets)
+        runCatching { ProfileStore(appCtx).importJson(l.profiles) }
         Tmdb.replaceOverrides(l.fixes)
         if (withSecrets) { Tmdb.setKeys(r.store.tmdbKey, r.store.omdbKey); Gemini.useKey(r.store.geminiKey) }
         withContext(Dispatchers.Main) {

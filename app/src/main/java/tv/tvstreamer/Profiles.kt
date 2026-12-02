@@ -67,6 +67,24 @@ class ProfileStore(ctx: Context) {
 
     fun get(id: String): Profile? = list().firstOrNull { it.id == id }
 
+    /** Profile list as id -> JSON for Google sync (no hidden profile, no secret phrase). */
+    fun exportJson(): Map<String, String> = list().filter { it.id != ProfileIds.ADULT }.associate {
+        it.id to JSONObject().put("id", it.id).put("name", it.name).put("color", it.color).put("salt", it.pinSalt).put("pin", it.pinHash).toString()
+    }
+
+    /** Replaces the list with what other devices synced. Main always stays. Empty input changes nothing. */
+    fun importJson(m: Map<String, String>) {
+        if (m.isEmpty()) return
+        val l = m.values.mapNotNull { j -> runCatching { JSONObject(j) }.getOrNull() }
+            .map { o -> Profile(o.optString("id"), o.optString("name"), o.optInt("color", ProfileColors.ALL[0]), o.optString("salt"), o.optString("pin")) }
+            .filter { it.id.isNotEmpty() && it.name.isNotEmpty() && it.id != ProfileIds.ADULT }
+            .sortedWith(compareBy({ it.id != ProfileIds.MAIN }, { it.id.removePrefix("p").toIntOrNull() ?: 0 }))
+        if (l.isEmpty()) return
+        val cur = list()
+        // Keep Main's local entry if the cloud has none
+        save(if (l.any { it.id == ProfileIds.MAIN }) l else cur.filter { it.id == ProfileIds.MAIN } + l)
+    }
+
     /** True when the app can open straight into Main (one profile, no PIN). */
     fun singleOpen(): Boolean = list().let { it.size == 1 && !it[0].hasPin }
 

@@ -137,7 +137,9 @@ data class SyncLocal(
     /** Portal login and API keys; only filled when the user turned that on. */
     val secrets: Map<String, String> = emptyMap(),
     /** Custom channel names: channel key -> name. */
-    val names: Map<String, String> = emptyMap()
+    val names: Map<String, String> = emptyMap(),
+    /** Profile list (id -> raw JSON with name, colour and PIN hash). Never the hidden profile or its phrase. */
+    val profiles: Map<String, String> = emptyMap()
 )
 
 object SyncCodec {
@@ -167,6 +169,7 @@ object SyncCodec {
         for ((k, v) in l.fixes) m["fix/$k"] = v
         for ((k, v) in l.secrets) if (v.isNotEmpty()) m["secret/$k"] = v
         for ((k, v) in l.names) if (v.isNotEmpty()) m["chname/$k"] = v
+        for ((k, v) in l.profiles) if (v.isNotEmpty()) m["profile/$k"] = v
         return m
     }
 
@@ -208,6 +211,7 @@ object SyncCodec {
         val fixes = under("fix/").mapKeys { it.key.removePrefix("fix/") }.mapValues { it.value.v!! }.toSortedMap()
         val secrets = under("secret/").mapKeys { it.key.removePrefix("secret/") }.mapValues { it.value.v!! }.toSortedMap()
         val names = under("chname/").mapKeys { it.key.removePrefix("chname/") }.mapValues { it.value.v!! }.toSortedMap()
-        return SyncLocal(favs, hidden, custom, orders, langs, prefs, recent, resume, lastEp, fixes, secrets, names)
+        val profiles = under("profile/").mapKeys { it.key.removePrefix("profile/") }.mapValues { it.value.v!! }.toSortedMap()
+        return SyncLocal(favs, hidden, custom, orders, langs, prefs, recent, resume, lastEp, fixes, secrets, names, profiles)
     }
 }

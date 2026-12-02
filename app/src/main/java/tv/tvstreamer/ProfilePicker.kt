@@ -54,11 +54,12 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
     var view by remember { mutableStateOf("picker") }   // picker, common (Google account, endpoint, MAC, serial), account
     fun reload() { list = ps.list() }
     if (view != "picker") {
-        // The common details are not part of any profile, so they open from here with the Main profile's data store
-        val tmp = remember { onCommon() }
+        // The common details are not part of any profile. Plain screen, no Repo needed for the fields.
         androidx.activity.compose.BackHandler { view = if (view == "account") "common" else "picker" }
-        if (view == "account") AccountScreen(tmp) { view = "common" }
-        else SettingsScreen(tmp, { s -> if (s is Screen.Account) view = "account" }, commonOnly = true)
+        if (view == "account") {
+            val tmp = remember { runCatching { onCommon() }.getOrNull() }
+            if (tmp != null) AccountScreen(tmp) { view = "common" } else view = "common"
+        } else CommonSettings(onAccount = { view = "account" }, onDone = { view = "picker" })
         return
     }
     LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }
@@ -245,5 +246,50 @@ private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.size(78.dp, 56.dp).clip(RoundedCornerShape(Radii.row)).onFocusChanged { f = it.isFocused }
         .background(if (f) Pal.FocusBg else Pal.Soft).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         androidx.compose.material3.Text(label, color = if (f) Pal.OnFocusPill else Pal.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+
+/** Common details (portal, MAC, serial, lock password, Google account). Self-contained so it cannot break on profile state. */
+@Composable
+fun CommonSettings(onAccount: () -> Unit, onDone: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { runCatching { Store(ctx.applicationContext, ProfileIds.MAIN) }.getOrNull() }
+    val crash = remember { CrashNote.last(ctx) }
+    var portal by remember { mutableStateOf(store?.portal.orEmpty()) }
+    var mac by remember { mutableStateOf(store?.mac.orEmpty()) }
+    var serial by remember { mutableStateOf(store?.serial.orEmpty()) }
+    var pw by remember { mutableStateOf(store?.password.orEmpty()) }
+    var note by remember { mutableStateOf(if (store == null) "Could not open the saved settings" else "") }
+    val signed = runCatching { Cloud.signedIn }.getOrDefault(false)
+    val who = runCatching { Cloud.email }.getOrDefault("")
+    Box(Modifier.fillMaxSize().background(Pal.Bg), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.material3.Text("Common settings", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
+            androidx.compose.material3.Text("Shared by every profile. Everything else is saved per profile.", color = Pal.Dim, fontSize = Ts.SECONDARY.sp)
+            if (note.isNotEmpty()) androidx.compose.material3.Text(note, color = Pal.Warn, fontSize = Ts.SECONDARY.sp)
+            androidx.compose.material3.Text("Google account", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
+            androidx.compose.material3.Text(if (signed) who.ifEmpty { "Signed in" } else "Not signed in", color = Pal.Dim, fontSize = Ts.ROW.sp)
+            PillButton(if (signed) "Account and sync" else "Sign in", onAccount)
+            androidx.compose.material3.Text("Portal, MAC and serial", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
+            SettingField("Portal URL", portal) { portal = it }
+            SettingField("MAC address", mac) { mac = it }
+            SettingField("Serial number", serial) { serial = it }
+            SettingField("Lock password", pw, password = true) { pw = it }
+            PillButton("Save", {
+                val st = store
+                if (st == null) note = "Nothing saved" else runCatching {
+                    st.portal = portal; st.mac = mac.trim().uppercase(); st.serial = serial.trim(); st.password = pw
+                    note = "Saved"
+                }.onFailure { note = "Save failed: ${it.message}" }
+            }, primary = true)
+            PillButton("Back", onDone)
+            if (crash.isNotEmpty()) {
+                androidx.compose.material3.Text("Last crash report", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
+                androidx.compose.material3.Text(crash.take(1500), color = Pal.Dim, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(40.dp))
+        }
     }
 }

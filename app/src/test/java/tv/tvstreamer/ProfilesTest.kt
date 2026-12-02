@@ -50,4 +50,12 @@ class ProfilesTest {
         AdultContent.marks = setOf("vod:9"); assertTrue(i.isAdult); AdultContent.marks = emptySet()
         assertTrue(i.copy(adult = true).isAdult); assertTrue(i.copy(locked = true).isAdult)
     }
+
+    @Test fun profilesRideTheSyncJournal() {
+        val l = SyncLocal(profiles = mapOf("main" to "{\"id\":\"main\"}", "p2" to "{\"id\":\"p2\"}"))
+        val flat = SyncCodec.flatten(l)
+        assertTrue(flat.containsKey("profile/p2"))
+        val back = SyncCodec.unflatten(flat.mapValues { SyncEntry(1L, it.value) })
+        assertEquals(l.profiles, back.profiles)
+    }
 }
