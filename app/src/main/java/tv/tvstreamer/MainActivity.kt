@@ -71,8 +71,7 @@ class MainActivity : ComponentActivity() {
         StartupTiming.markStart()
         askStorageOnce()
         val ps = ProfileStore(applicationContext)
-        // One profile without a PIN opens straight in (as before 2.0); otherwise the picker comes first
-        if (ProfileGate.current == null && ps.singleOpen()) ProfileGate.current = ProfileIds.MAIN
+        // The picker opens every time the app starts (and from Switch profile)
         AppUi.switchProfile = { ProfileGate.current = null; recreate() }
         ProfileGate.current?.let { startProfile(it) }
         AppUi.phoneNav = !isLeanback(this)
