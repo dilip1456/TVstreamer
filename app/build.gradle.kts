@@ -23,8 +23,8 @@ android {
         applicationId = "tv.tvstreamer"
         minSdk = 23
         targetSdk = 34
-        versionCode = 121
-        versionName = "2.0.12"
+        versionCode = 122
+        versionName = "2.0.13"
         // Built-in Google sign-in client (TV / limited-input type). Supplied only by the CI secrets
         // GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (or the same-named env vars / Gradle properties locally);
         // empty when missing, and the app then asks for a client under Settings > Google account > Advanced.
@@ -38,7 +38,15 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildTypes {
         getByName("debug") { signingConfig = signingConfigs.getByName("debug") }
-        getByName("release") { signingConfig = signingConfigs.getByName("debug") }
+        // Release: not debuggable, code shrunk (no obfuscation, no aggressive optimisation: safe for reflection users).
+        // Same signing key as before, so it installs over the current app without an uninstall.
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = false
+            isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
@@ -64,6 +72,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("com.google.zxing:core:3.5.3")
+    // Installs the Compose / media baseline profiles on first run (faster start and scrolling in release builds)
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

@@ -17,4 +17,4 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 8.7
-      - run: gradle :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon
+      - run: gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:assembleRelease --no-daemon

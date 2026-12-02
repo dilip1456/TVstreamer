@@ -1,0 +1,13 @@
+-dontobfuscate
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-keep class tv.tvstreamer.BuildConfig { *; }
+-keep class tv.tvstreamer.** extends android.content.BroadcastReceiver { *; }
+# EncryptedSharedPreferences (Tink + protobuf lite)
+-keep class * extends com.google.crypto.tink.shaded.protobuf.GeneratedMessageLite { *; }
+-keep class com.google.crypto.tink.** { *; }
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-dontwarn org.checkerframework.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
