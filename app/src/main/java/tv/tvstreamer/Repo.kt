@@ -32,7 +32,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     val seasons = Seasons(api, store.cacheDir("seasons"))
 
     // 1.72: lib.preload() moved to the end of the constructor (it started a background job that read fields not set yet)
-    init { Tmdb.init(ctx, store.tmdbKey, store.omdbKey); Gemini.useKey(store.geminiKey) }
+    init { Tmdb.init(ctx, store.tmdbKey, store.omdbKey, profile); Gemini.useKey(store.geminiKey) }
 
     var liveCats by mutableStateOf(emptyList<Cat>())
     var vodCats by mutableStateOf(emptyList<Cat>())

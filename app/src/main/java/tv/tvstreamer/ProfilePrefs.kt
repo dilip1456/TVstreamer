@@ -43,7 +43,6 @@ class ProfilePrefs(private val shared: SharedPreferences, private val own: Share
 
     companion object {
         /** Settings that belong to the device, not to a viewer. */
-        val SHARED_KEYS = setOf("theme", "update_mode", "update_declined", "os_quota_until", "subdl_quota_until", "keymap",
-            "catalog_refresh_hours", "refresh_policy", "phone_start_land", "live_nav_type", "bar_pos")
+        val SHARED_KEYS = setOf("update_mode", "update_declined", "os_quota_until", "subdl_quota_until", "keymap", "catalog_refresh_hours", "refresh_policy")
     }
 }

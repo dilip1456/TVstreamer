@@ -1,8 +1,12 @@
 package tv.tvstreamer
 
+import androidx.compose.foundation.ExperimentalLayoutApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -29,6 +33,7 @@ import kotlinx.coroutines.delay
  * "Who is watching?" (2.0). The text field at the top looks like a label ("Choose your profile") but takes text: the
  * hidden profile opens from it, and nothing on screen says so. Profiles below; PIN where one is set.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
     var list by remember { mutableStateOf(ps.list()) }
@@ -52,7 +57,7 @@ fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize().background(Pal.Bg), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 920.dp).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+        Column(Modifier.widthIn(max = 920.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
             KeyboardGate(Modifier.widthIn(max = 520.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp)) { inner ->
                 androidx.compose.material3.TextField(
                     value = typed, onValueChange = { typed = it.take(40) }, singleLine = true,
@@ -71,7 +76,7 @@ fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
                     modifier = inner.fillMaxWidth()
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Top) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 list.forEachIndexed { i, p ->
                     ProfileTile(p.name, p.color, if (p.hasPin) "🔒" else "", if (i == 0) Modifier.focusRequester(firstFr) else Modifier) { open(p) }
                 }
@@ -133,33 +138,32 @@ private fun ProfileTile(name: String, color: Int, badge: String, modifier: Modif
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileEditDialog(title: String, name0: String, color0: Int, ok: String, onClose: () -> Unit, onSave: (String, Int) -> Unit) {
     var name by remember { mutableStateOf(name0) }
     var color by remember { mutableIntStateOf(color0) }
-    val kb = LocalSoftwareKeyboardController.current
     val fieldFr = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(100); runCatching { fieldFr.requestFocus() } }
     PopupFrame(onClose) {
-        Column(Modifier.width(520.dp).glassSurface(RoundedCornerShape(Radii.panel)).clickable(enabled = false) {}.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(
+            Modifier.widthIn(min = 280.dp, max = 480.dp).padding(16.dp).background(Pal.Surface.copy(alpha = 0.98f), RoundedCornerShape(Radii.panel))
+                .border(1.dp, Pal.Outline, RoundedCornerShape(Radii.panel)).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Label(title, Ts.TITLE, Pal.Text)
-            KeyboardGate(Modifier.fillMaxWidth().focusRequester(fieldFr), shape = RoundedCornerShape(Radii.field)) { inner ->
-                androidx.compose.material3.TextField(value = name, onValueChange = { name = it.take(20) }, singleLine = true,
-                    placeholder = { androidx.compose.material3.Text("Name  ·  OK to type") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { kb?.hide() }),
-                    modifier = inner.fillMaxWidth())
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.focusRequester(fieldFr)) { SettingField("Name", name) { name = it.take(20) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ProfileColors.ALL.forEach { c ->
                     var f by remember { mutableStateOf(false) }
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(c)).onFocusChanged { f = it.isFocused }
-                        .then(if (f || c == color) Modifier.background(Color.White.copy(alpha = 0.25f)) else Modifier)
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color(c)).onFocusChanged { f = it.isFocused }
+                        .then(if (f) Modifier.border(3.dp, Color.White, CircleShape) else Modifier)
                         .clickable { color = c }, contentAlignment = Alignment.Center) { if (c == color) androidx.compose.material3.Text("✓", color = Color.White, fontSize = 20.sp) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(ok, { if (name.isNotBlank()) onSave(name, color) }, size = 18)
-                PillButton("Cancel", onClose, size = 18)
+                PillButton(ok, { if (name.isNotBlank()) onSave(name, color) }, primary = true, size = Ts.ROW)
+                PillButton("Cancel", onClose, size = Ts.ROW)
             }
         }
     }
@@ -183,7 +187,7 @@ fun PinDialog(title: String, hint: String, lockedMs: () -> Long, onClose: () -> 
         }
     }
     PopupFrame(onClose) {
-        Column(Modifier.width(360.dp).glassSurface(RoundedCornerShape(Radii.panel)).clickable(enabled = false) {}.padding(20.dp)
+        Column(Modifier.widthIn(max = 360.dp).padding(16.dp).background(Pal.Surface.copy(alpha = 0.98f), RoundedCornerShape(Radii.panel)).border(1.dp, Pal.Outline, RoundedCornerShape(Radii.panel)).padding(20.dp)
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val c = e.nativeKeyEvent.keyCode

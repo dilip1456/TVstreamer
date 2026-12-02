@@ -320,7 +320,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         sub?.let { repo.store.subLang = it }
         if (seriesKey.isNotEmpty()) repo.store.seriesTracks = TrackPrefs.write(repo.store.seriesTracks, seriesKey, audio, sub)
     }
-    val subCache = remember { Subtitles.Cache(java.io.File(ctx.filesDir, "subs")) }
+    val subCache = remember { Subtitles.Cache(java.io.File(ctx.filesDir, "subs"), profile = repo.profile) }
     /** Adds a downloaded / saved subtitle file to the current item, keeping the position. */
     fun attachSub(f: java.io.File, l: String, source: String, select: Boolean) {
         val base = exo.currentMediaItem ?: return

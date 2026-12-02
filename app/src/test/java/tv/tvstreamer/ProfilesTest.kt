@@ -29,4 +29,11 @@ class ProfilesTest {
     @Test fun adultIsOnlyTheHiddenId() {
         assertTrue(ProfileIds.isAdult("adult")); assertFalse(ProfileIds.isAdult("main")); assertFalse(ProfileIds.isAdult("p2"))
     }
+
+    @Test fun onlyDeviceSettingsAreShared() {
+        val k = ProfilePrefs.SHARED_KEYS
+        assertTrue("update_mode" in k && "keymap" in k)
+        for (own in listOf("theme", "langs_live", "langs_movies", "langs_series", "resume", "recent", "fav_ch", "hidden", "live_nav_type", "bar_pos"))
+            assertFalse("$own must stay per profile", own in k)
+    }
 }

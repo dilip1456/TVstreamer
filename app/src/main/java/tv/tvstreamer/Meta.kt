@@ -103,10 +103,15 @@ object Tmdb {
     private const val HIT_TTL = 30L * 24 * 3600 * 1000
     private const val MISS_TTL = 3L * 24 * 3600 * 1000
 
-    fun init(ctx: Context, tmdbKey: String, omdb: String) {
+    private var overridesFile: File? = null
+
+    fun init(ctx: Context, tmdbKey: String, omdb: String, profile: String = ProfileIds.MAIN) {
         dir = File(ctx.filesDir, "meta").apply { mkdirs() }
+        // "Fix match" choices belong to a profile; the downloaded metadata itself is shared
+        overridesFile = if (profile == ProfileIds.MAIN) File(dir, "overrides.json") else File(ctx.filesDir, "profiles/$profile").apply { mkdirs() }.let { File(it, "overrides.json") }
+        overrides.clear()
         runCatching {
-            val f = File(dir, "overrides.json")
+            val f = overridesFile!!
             if (f.exists()) JSONObject(f.readText()).let { o -> o.keys().forEach { k -> overrides[k] = o.getString(k) } }
         }
         setKeys(tmdbKey, omdb)
@@ -196,7 +201,7 @@ object Tmdb {
         val k = cacheKey(item)
         val v = if (c == null) "none" else "${c.type}:${c.id}"
         overrides[k] = v
-        runCatching { File(dir, "overrides.json").writeText(JSONObject(overrides as Map<*, *>).toString()) }
+        runCatching { overridesFile?.writeText(JSONObject(overrides as Map<*, *>).toString()) }
         mem.remove(k)
         file(k)?.delete()
         val m = runCatching { lookup(item, v) }.getOrNull()
@@ -225,7 +230,7 @@ object Tmdb {
         if (m == overridesSnapshot()) return
         val changed = (overrides.keys + m.keys).filter { overrides[it] != m[it] }
         overrides.clear(); overrides.putAll(m)
-        runCatching { File(dir, "overrides.json").writeText(JSONObject(overrides as Map<*, *>).toString()) }
+        runCatching { overridesFile?.writeText(JSONObject(overrides as Map<*, *>).toString()) }
         changed.forEach { k -> mem.remove(k); file(k)?.delete() }
         version++
     }

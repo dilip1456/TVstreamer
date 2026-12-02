@@ -34,7 +34,8 @@ object Subtitles {
     fun titleKey(q: OpenSubs.Query): String = key(q.copy(lang = "")).removeSuffix("_")
 
     /** Persistent store: files in [dir] named "<key>.<ext>", newest kept (at most [max]); choices in choices.json. */
-    class Cache(private val dir: File, private val max: Int = 300) {
+    class Cache(private val dir: File, private val max: Int = 300, profile: String = ProfileIds.MAIN) {
+        private val choiceName = if (profile == ProfileIds.MAIN) "choices.json" else "choices_$profile.json"
         fun get(q: OpenSubs.Query): File? = dir.listFiles()?.firstOrNull { it.nameWithoutExtension == key(q) && it.length() > 0 }
             ?.also { it.setLastModified(System.currentTimeMillis()) }
 
@@ -47,7 +48,7 @@ object Subtitles {
             return f
         }
 
-        private val choiceFile get() = File(dir, "choices.json")
+        private val choiceFile get() = File(dir, choiceName)
         private fun choices(): JSONObject = runCatching { JSONObject(choiceFile.readText()) }.getOrElse { JSONObject() }
         /** The subtitle language picked last for this title / episode ("" = none). */
         fun choice(q: OpenSubs.Query): String = choices().optString(titleKey(q))
