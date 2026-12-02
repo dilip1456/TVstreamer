@@ -142,14 +142,14 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 if (entry == null) {
                     Label(if (repo.status.isNotBlank()) repo.status else "Loading channels…", Ts.ROW, Pal.Dim)
                 } else {
-                    LazyColumn(state, Modifier.fillMaxSize().onFocusChanged { listHasFocus = it.hasFocus }
+                    LazyColumn(Modifier.fillMaxSize().onFocusChanged { listHasFocus = it.hasFocus }
                         .onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val code = e.nativeKeyEvent.keyCode
                             val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
                             if (d >= 0 && jump.length < 4) { jump += d; true } else false
                         },
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
                             BrowseRow(repo, ch, playing = repo.nowPlaying == ch.key,
                                 modifier = if (ch.key == targetKey) Modifier.focusRequester(targetFr) else Modifier,
@@ -235,7 +235,7 @@ private fun BrowseRow(repo: Repo, ch: Item, playing: Boolean, modifier: Modifier
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Label(name, Ts.ROW, if (f) Pal.OnFocusPill else Pal.Text)
-            Label(now ?: when (repo.epg.line(ch.id)) { Line.LOADING -> "Loading…"; Line.NONE -> "No guide info"; else -> " " },
+            Label(now ?: when (repo.epg.line(ch.id)) { Epg.Line.LOADING -> "Loading…"; Epg.Line.NONE -> "No guide info"; else -> " " },
                 Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Dim)
         }
         if (playing) Label("Playing", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
