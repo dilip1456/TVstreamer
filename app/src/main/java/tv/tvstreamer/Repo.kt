@@ -32,7 +32,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     val seasons = Seasons(api, store.cacheDir("seasons"))
 
     // 1.72: lib.preload() moved to the end of the constructor (it started a background job that read fields not set yet)
-    init { Tmdb.init(ctx, store.tmdbKey, store.omdbKey, profile); Gemini.useKey(store.geminiKey) }
+    init { AdultContent.marks = store.adultMarks; Tmdb.init(ctx, store.tmdbKey, store.omdbKey, profile); Gemini.useKey(store.geminiKey) }
 
     var liveCats by mutableStateOf(emptyList<Cat>())
     var vodCats by mutableStateOf(emptyList<Cat>())
@@ -667,6 +667,16 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     }
     /** Whether a locked title or category is listed (play still goes through [gate]). */
     fun listOk(locked: Boolean): Boolean = AdultContent.listOk(locked, showAdult)
+
+    var adultVer by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** Moves a title or channel to adult mode (or back). Lists refresh on the next open. */
+    fun toggleAdult(i: Item) {
+        val m = store.adultMarks
+        store.adultMarks = if (i.key in m) m - i.key else m + i.key
+        adultVer++
+        runCatching { lib.indexKick() }
+    }
 
     private val searchCache = TtlCache<String, List<Item>>(40, 10 * 60_000)
 

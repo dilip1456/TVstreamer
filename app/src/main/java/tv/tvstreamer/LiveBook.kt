@@ -27,7 +27,7 @@ object LiveBook {
     ): Book {
         val visible = LiveModel.visibleCats(cats, catOrder, hidden)
         val catIds = visible.mapTo(HashSet()) { it.id }
-        val ok = { c: Item -> c.kind == "itv" && AdultContent.listOk(c.locked, showAdult) && "ch:${c.key}" !in hidden && LiveModes.langOk(c, langs, info) }
+        val ok = { c: Item -> c.kind == "itv" && AdultContent.listOk(c.isAdult, showAdult) && "ch:${c.key}" !in hidden && LiveModes.langOk(c, langs, info) }
         val map = LinkedHashMap<String, List<Item>>()
         val entries = ArrayList<Entry>()
         for (n in folders.names) {

@@ -158,7 +158,7 @@ class Library(private val repo: Repo) {
     private fun visible(i: Item, showAdult: Boolean): Boolean {
         val c = catOf(i.cat)
         return "vod:${i.cat}" !in repo.hidden && "title:${i.key}" !in repo.hidden &&
-            AdultContent.listOk(i.locked || c?.locked == true, showAdult)
+            AdultContent.listOk(i.isAdult || c?.locked == true, showAdult)
     }
 
     /** Language -> count for the tab's picker: titles in the local catalog, or categories before it has loaded. */

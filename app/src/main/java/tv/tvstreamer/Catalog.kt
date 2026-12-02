@@ -1368,6 +1368,8 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
                     add((if (repo.isFav(cur)) WatchLists.REMOVE else WatchLists.ADD) to { repo.toggleFav(cur); fav = repo.isFav(cur); more = false })
                     add(WatchLists.OTHER to { more = false; detailPick = true })
                 }
+                add((if (cur.key in AdultContent.marks) "Remove from adult mode" else if (repo.showAdult) "Remove from adult mode" else "Move to adult mode") to {
+                    more = false; repo.toggleAdult(cur); AppChrome.goHome() })
                 if (canResume) add("Remove from Continue Watching" to { repo.store.removeResume(cur.key); more = false })
             }) { more = false }
         }

@@ -36,4 +36,18 @@ class ProfilesTest {
         for (own in listOf("theme", "langs_live", "langs_movies", "langs_series", "resume", "recent", "fav_ch", "hidden", "live_nav_type", "bar_pos"))
             assertFalse("$own must stay per profile", own in k)
     }
+
+    @Test fun portalAdultRules() {
+        assertTrue(AdultContent.ageAdult("R")); assertTrue(AdultContent.ageAdult("NC-17")); assertTrue(AdultContent.ageAdult("18+")); assertTrue(AdultContent.ageAdult("18"))
+        assertFalse(AdultContent.ageAdult("PG-13")); assertFalse(AdultContent.ageAdult("TV-MA")); assertFalse(AdultContent.ageAdult(""))
+        assertTrue(AdultContent.titleAdult("Adult Movies")); assertTrue(AdultContent.titleAdult("XXX 18+")); assertFalse(AdultContent.titleAdult("Sports"))
+        assertTrue(AdultContent.portalAdult("", "Drama, Erotic", false)); assertTrue(AdultContent.portalAdult("", "", true)); assertFalse(AdultContent.portalAdult("PG", "Drama", false))
+    }
+
+    @Test fun markedTitlesAreAdult() {
+        val i = Item("vod", "9", "Dark Desire", "c", "1", 0, false)
+        assertFalse(i.isAdult)
+        AdultContent.marks = setOf("vod:9"); assertTrue(i.isAdult); AdultContent.marks = emptySet()
+        assertTrue(i.copy(adult = true).isAdult); assertTrue(i.copy(locked = true).isAdult)
+    }
 }

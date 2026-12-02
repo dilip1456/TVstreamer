@@ -40,7 +40,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     LaunchedEffect(repo.rawChannels, repo.liveCats) { repo.liveIndex.ensure(repo.rawChannels, repo.liveCats) }
     val recentKey = repo.nowPlaying
     val book = remember(repo.rawChannels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs,
-        repo.liveIndex.info, repo.folders, recentKey) {
+        repo.liveIndex.info, repo.folders, recentKey, repo.adultVer) {
         LiveBook.build(repo.rawChannels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs,
             repo.liveIndex.info, repo.folders, repo.store.list("recent"))
     }
@@ -172,6 +172,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     menu?.let { ch ->
         val fav = repo.isFav(ch)
         ChoiceDialog(ch.name, listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
+            (if (ch.isAdult) "Remove from adult mode" else "Move to adult mode") to { menu = null; repo.toggleAdult(ch) },
             "Organize channels" to { menu = null; go(Screen.LiveOrganize) }), onClose = { menu = null })
     }
 }

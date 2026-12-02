@@ -8,6 +8,27 @@ package tv.tvstreamer
  * Playing a locked item still goes through [Repo.gate].
  */
 object AdultContent {
+    /** Keys of titles and channels the owner moved to adult mode (device wide, set by Repo). */
+    @Volatile var marks: Set<String> = emptySet()
+
+    private val CAT_WORDS = Regex("""\b(adult|adults|xxx|porn|erotic|erotica|sex|18\+|\+18)\b""", RegexOption.IGNORE_CASE)
+    private val GENRE_WORDS = Regex("""\b(adult|xxx|porn|erotic|erotica|18\+)\b""", RegexOption.IGNORE_CASE)
+
+    /** A category whose name says adult. */
+    fun titleAdult(title: String): Boolean = CAT_WORDS.containsMatchIn(title)
+
+    /** Age or rating text the portal gives (R, NC-17, X, 18, 18+). TV-MA and PG-13 are not treated as adult. */
+    fun ageAdult(age: String): Boolean {
+        val a = age.trim().uppercase().replace(" ", "")
+        if (a.isEmpty()) return false
+        if (a in setOf("R", "NC-17", "NC17", "X", "XXX", "18+", "+18", "RATED R", "RATEDR")) return true
+        return a.removeSuffix("+").removePrefix("+").toIntOrNull()?.let { it >= 18 } ?: false
+    }
+
+    /** What the portal data says about one title or channel. */
+    fun portalAdult(age: String, genre: String, inAdultCategory: Boolean): Boolean =
+        inAdultCategory || ageAdult(age) || GENRE_WORDS.containsMatchIn(genre)
+
     /** Whether an item or category may appear in lists. */
     fun listOk(locked: Boolean, showAdult: Boolean): Boolean =
         if (showAdult) locked else !locked

@@ -18,6 +18,11 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     private fun fileOf(name: String): File = if (name in OWN_FILES) File(ownDir, name) else File(dir, name)
     /** The Google sync belongs to Main (the other profiles stay on this device). */
     val syncAllowed: Boolean get() = profile == ProfileIds.MAIN
+
+    /** Titles and channels moved to adult mode by the owner (device wide, so every profile agrees). */
+    var adultMarks: Set<String>
+        get() = (p.getString("adult_marks", "") ?: "").split("\n").filter { it.isNotEmpty() }.toSet()
+        set(v) { p.edit().putString("adult_marks", v.joinToString("\n")).apply(); AdultContent.marks = v }
     private val appCtx: Context = ctx.applicationContext
 
     // Prefs + internal file (always writable) + external file (survives reinstall)

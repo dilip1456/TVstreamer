@@ -29,6 +29,7 @@ class Stalker(private val store: Store) {
     }
     var parentPassword: String? = null
     private val lockedCatIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val adultCatIds = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     fun reset() { token = ""; api = ""; parentPassword = null }
 
@@ -173,8 +174,9 @@ class Stalker(private val store: Store) {
     fun liveCats(): List<Cat> = parseCats(jsArray(call("type=itv&action=get_genres", skipLimiter = true)))
     fun vodCats(): List<Cat> {
         val cats = parseCats(jsArray(call("type=vod&action=get_categories")))
-        lockedCatIds.clear()
+        lockedCatIds.clear(); adultCatIds.clear()
         cats.filter { it.locked }.forEach { lockedCatIds.add(it.id) }
+        cats.filter { AdultContent.titleAdult(it.title) }.forEach { adultCatIds.add(it.id) }
         return cats
     }
 
@@ -224,7 +226,7 @@ class Stalker(private val store: Store) {
         liveMeta[o.optString("id")] = LiveLink.Meta(cmds.filter { it.isNotBlank() }, o.optString("use_http_tmp_link") != "0", chIds)
         return Item("itv", o.optString("id"), nm.ifEmpty { o.optString("name") }, cmd,
             o.optString("tv_genre_id"), o.optInt("number"), o.optInt("censored") == 1,
-            img = absUrl(o.optString("logo"), logoDir = true))
+            img = absUrl(o.optString("logo"), logoDir = true), adult = o.optString("tv_genre_id") in adultCatIds)
     }
 
     /** One page of one category's channels (the slow way, used only when the whole list could not be read in one request). */
@@ -270,6 +272,7 @@ class Stalker(private val store: Store) {
             desc = firstOf(it, "description", "plot"),
             year = firstOf(it, "year", "release_date").take(4).filter { c -> c.isDigit() },
             rating = firstOf(it, "rating_imdb", "rating_kinopoisk", "rating"),
+            adult = AdultContent.portalAdult(firstOf(it, "rating_mpaa", "age", "mpaa"), firstOf(it, "genres_str", "genre", "genres"), catId in adultCatIds),
             genre = firstOf(it, "genres_str", "genre"),
             length = time.toIntOrNull()?.let { m -> if (m > 0) "${m / 60}h ${m % 60}m".removePrefix("0h ") else "" } ?: time,
             eps = eps.joinToString(","),
@@ -310,7 +313,7 @@ class Stalker(private val store: Store) {
             Item("vod", "${base.id}:${season.ifEmpty { "s" }}:$n", "Episode $n", cmd, base.cat, n, base.locked,
                 img = img.ifEmpty { base.img }, desc = base.desc, year = base.year, rating = base.rating,
                 genre = base.genre, series = n, season = season,
-                pcmd = base.cmd.takeIf { it != cmd } ?: "", pid = base.id, sid = seasonId)
+                pcmd = base.cmd.takeIf { it != cmd } ?: "", pid = base.id, sid = seasonId, adult = base.adult)
         }
 
     /** Dig into a series and return a flat list of all episodes across seasons (one request per season: prefer [seasonList]). */
@@ -380,7 +383,7 @@ class Stalker(private val store: Store) {
                             o.optString("cmd").ifEmpty { "/media/$eid.mpg" },
                             o.optString("category_id").ifEmpty { series.cat }, direct.size + 1, series.locked,
                             img = img.ifEmpty { series.img }, desc = firstOf(o, "description").ifEmpty { series.desc },
-                            year = series.year, rating = series.rating, genre = series.genre)
+                            year = series.year, rating = series.rating, genre = series.genre, adult = series.adult)
                     }
                 }
                 // Ignore a response that just echoed the series itself back
@@ -423,7 +426,7 @@ class Stalker(private val store: Store) {
                 desc = firstOf(ep, "description").ifEmpty { series.desc },
                 year = series.year, rating = series.rating, genre = series.genre,
                 series = epNum, season = s.name,
-                pcmd = s.cmd.ifEmpty { series.cmd }, pid = seriesId, sid = sid)
+                pcmd = s.cmd.ifEmpty { series.cmd }, pid = seriesId, sid = sid, adult = series.adult)
         }
         return out
     }
