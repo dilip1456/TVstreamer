@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
+fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Unit) {
     var list by remember { mutableStateOf(ps.list()) }
     var typed by remember { mutableStateOf("") }
     var pinFor by remember { mutableStateOf<Profile?>(null) }
@@ -55,8 +55,7 @@ fun ProfilePicker(ps: ProfileStore, onPick: (String) -> Unit) {
     fun reload() { list = ps.list() }
     if (view != "picker") {
         // The common details are not part of any profile, so they open from here with the Main profile's data store
-        val tmp = remember { Repo(ctx.applicationContext, ProfileIds.MAIN) }
-        LaunchedEffect(Unit) { Cloud.init(ctx.applicationContext, tmp) }
+        val tmp = remember { onCommon() }
         androidx.activity.compose.BackHandler { view = if (view == "account") "common" else "picker" }
         if (view == "account") AccountScreen(tmp) { view = "common" }
         else SettingsScreen(tmp, { s -> if (s is Screen.Account) view = "account" }, commonOnly = true)

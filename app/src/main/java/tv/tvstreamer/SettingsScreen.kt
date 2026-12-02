@@ -294,6 +294,9 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 SettingRow(L.UPDATE_MODE, updateMode.label) {
                     updateMode = updateMode.next(); s.updateMode = updateMode; note = updateMode.detail
                 }
+                CrashNote.last(ctx).takeIf { it.isNotEmpty() }?.let { c ->
+                    SettingRow("Last crash report", c.lineSequence().firstOrNull().orEmpty()) { note = c.take(700) }
+                }
                 SettingRow(L.CHECK_UPDATE, Updater.statusLine()) {
                     note = "Checking for updates…"
                     scope.launch { note = Updater.check(ctx, s, manual = true).ifEmpty { Updater.statusLine().ifEmpty { "Up to date" } } }

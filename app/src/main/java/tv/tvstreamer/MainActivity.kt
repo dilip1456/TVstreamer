@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StartupTiming.markStart()
+        CrashNote.install(applicationContext)
         askStorageOnce()
         val ps = ProfileStore(applicationContext)
         // The picker opens every time the app starts (and from Switch profile)
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 Theme.systemDark = androidx.compose.foundation.isSystemInDarkTheme()
                 var open by remember { mutableStateOf(ProfileGate.current) }
                 val id = open
-                if (id == null) ProfilePicker(ps) { picked -> ProfileGate.current = picked; startProfile(picked); open = picked }
+                if (id == null) ProfilePicker(ps, onCommon = { startProfile(ProfileIds.MAIN); repo }) { picked -> ProfileGate.current = picked; startProfile(picked); open = picked }
                 else {
                     // The hidden profile closes itself after 10 minutes without a key press
                     if (id == ProfileIds.ADULT) LaunchedEffect(Unit) {
