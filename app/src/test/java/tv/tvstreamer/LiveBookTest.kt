@@ -48,4 +48,11 @@ class LiveBookTest {
         assertEquals(listOf("a"), b.channelsOf(LiveBook.RECENT).map { it.id })
         assertNull(b.find("nope"))
     }
+
+    @Test fun duplicateChannelsAreListedOnce() {
+        val dup = listOf(ch("a", "1", 5), ch("a", "1", 5), ch("b", "1", 2))
+        val b = LiveBook.build(dup, cats, emptyList(), emptySet(), false, null, emptyMap(), FolderSet(), emptyList())
+        assertEquals(listOf("b", "a"), b.channelsOf("cat:1").map { it.id })
+        assertEquals(2, b.entries.first().count)
+    }
 }

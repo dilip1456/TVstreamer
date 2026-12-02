@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
 
 /**
  * Live TV for TV screens (2.0): a slim category rail that collapses once a category is picked, a lean channel list of
@@ -34,7 +36,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit, onSearch: () -> Unit) {
-    DisposableEffect(Unit) { repo.liveOpen = true; onDispose { repo.liveOpen = false } }
+    DisposableEffect(Unit) { repo.liveOpen = true; repo.liveIndex.ensure(repo.rawChannels, repo.liveCats); onDispose { repo.liveOpen = false } }
     LaunchedEffect(repo.rawChannels, repo.liveCats) { repo.liveIndex.ensure(repo.rawChannels, repo.liveCats) }
     val recentKey = repo.nowPlaying
     val book = remember(repo.rawChannels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs,
@@ -47,14 +49,43 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     val chans = remember(entry?.id, book) { entry?.let { book.channelsOf(it.id) }.orEmpty() }
     var railHasFocus by remember { mutableStateOf(false) }
     var top by remember { mutableStateOf(false) }
-    val listFr = remember { FocusRequester() }
-    val railFr = remember { FocusRequester() }
+    var listHasFocus by remember { mutableStateOf(false) }
+    val targetFr = remember { FocusRequester() }
+    val railSelFr = remember { FocusRequester() }
     val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var focused by remember { mutableStateOf<Item?>(null) }
     var menu by remember { mutableStateOf<Item?>(null) }
+    var focusKey by remember { mutableStateOf<String?>(null) }
+    var lastIdx by remember { mutableIntStateOf(0) }
+    var jump by remember { mutableStateOf("") }
 
-    // First open: favourites (or the last category) is preselected, focus goes to its first channel
-    LaunchedEffect(entry?.id) { if (chans.isNotEmpty()) { delay(60); runCatching { listFr.requestFocus() } } }
+    /** The row focus goes to: the remembered channel, else the one at the same position, else the first. */
+    fun targetOf(): String? = chans.firstOrNull { it.key == focusKey }?.key ?: chans.getOrNull(lastIdx.coerceIn(0, (chans.size - 1).coerceAtLeast(0)))?.key
+    val targetKey = targetOf()
+
+    suspend fun focusTarget() {
+        val want = targetOf()
+        val i = chans.indexOfFirst { it.key == want }
+        if (i < 0) return
+        if (i < state.firstVisibleItemIndex || i > state.firstVisibleItemIndex + state.layoutInfo.visibleItemsInfo.size - 1) state.scrollToItem((i - 2).coerceAtLeast(0))
+        delay(50)
+        runCatching { targetFr.requestFocus() }
+    }
+
+    // A category opens on the channel being watched (when it is in it), else the first channel
+    LaunchedEffect(entry?.id) {
+        focused = null
+        val playing = chans.firstOrNull { it.key == repo.nowPlaying }
+        focusKey = (playing ?: chans.firstOrNull())?.key
+        lastIdx = chans.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
+        if (chans.isNotEmpty()) { delay(60); focusTarget() }
+    }
+
+    // The focused row left the list (removed from favourites, hidden) and nothing else holds focus: take it back
+    LaunchedEffect(chans.size, menu) {
+        if (menu == null && chans.isNotEmpty() && !listHasFocus && !railHasFocus && !top) { delay(80); if (!listHasFocus && !railHasFocus && !top) focusTarget() }
+    }
 
     // Guide only for the rows on screen, a few ahead
     LaunchedEffect(entry?.id, chans.size) {
@@ -65,48 +96,77 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         }
     }
 
+    // Typing a channel number jumps to it
+    LaunchedEffect(jump) {
+        if (jump.isEmpty()) return@LaunchedEffect
+        delay(1200)
+        val n = jump.toIntOrNull(); jump = ""
+        if (n == null) return@LaunchedEffect
+        val hit = chans.firstOrNull { it.num == n } ?: chans.firstOrNull { it.num > 0 && it.num.toString().startsWith(n.toString()) }
+        if (hit != null) { focusKey = hit.key; lastIdx = chans.indexOf(hit); delay(30); focusTarget() }
+    }
+
     fun pick(e: LiveBook.Entry) {
+        val same = e.id == entry?.id
         sel = e.id
         repo.store.cacheWrite("live_last_cat.txt", e.id)
+        railHasFocus = false
+        if (same) scope.launch { focusTarget() }
     }
 
     fun playAt(ch: Item) {
         val i = chans.indexOfFirst { it.key == ch.key }.takeIf { it >= 0 } ?: return
         val err = repo.gate(ch.locked)
         if (err != null) { repo.status = err; return }
+        focusKey = ch.key; lastIdx = i
         repo.liveSpans = LiveOverlay.spans(listOf((entry?.title ?: "") to chans.size))
         repo.liveSpanKeys = LiveOverlay.keysOf(chans)
         play(chans, i)
     }
 
+    // Back from the list opens the categories; from there Back behaves as on the other tabs (top bar, then exit)
+    BackHandler(menu == null && !railHasFocus && !top && entry != null) { runCatching { railSelFr.requestFocus() } }
+
     val railW by animateDpAsState(if (railHasFocus) 250.dp else 64.dp, Motion.spec(), label = "railW")
-    val listStart = 64.dp
 
     Box(Modifier.fillMaxSize()) {
         TopNavBar("live", topTabs(go, onSearch), { SideMenu.open() }, { AppUi.accountMenu = true },
             Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f).onFocusChanged { top = it.hasFocus },
-            onDown = { runCatching { listFr.requestFocus() } })
+            onDown = { if (chans.isNotEmpty()) scope.launch { focusTarget() } else runCatching { railSelFr.requestFocus() } })
         Row(Modifier.fillMaxSize().padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, end = Layout.TV_SIDE, bottom = 16.dp)) {
-            Box(Modifier.width(listStart))   // the rail floats over the list when it opens, nothing shifts
+            Box(Modifier.width(64.dp))   // the rail floats over the list when it opens, nothing shifts
             Column(Modifier.weight(1f).padding(end = 18.dp)) {
                 Label(entry?.title ?: "Live TV", Ts.TITLE, Pal.Text)
                 Label(if (entry == null) "" else "${entry.count} channels", Ts.SECONDARY, Pal.Dim)
                 Spacer(Modifier.height(8.dp))
-                when {
-                    entry == null -> Label(if (repo.status.isNotBlank()) repo.status else "Loading channels…", Ts.ROW, Pal.Dim)
-                    else -> LazyColumn(state, Modifier.fillMaxSize().focusRequester(listFr), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (entry == null) {
+                    Label(if (repo.status.isNotBlank()) repo.status else "Loading channels…", Ts.ROW, Pal.Dim)
+                } else {
+                    LazyColumn(state, Modifier.fillMaxSize().onFocusChanged { listHasFocus = it.hasFocus }
+                        .onPreviewKeyEvent { e ->
+                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val code = e.nativeKeyEvent.keyCode
+                            val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
+                            if (d >= 0 && jump.length < 4) { jump += d; true } else false
+                        },
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
                             BrowseRow(repo, ch, playing = repo.nowPlaying == ch.key,
-                                onFocus = { focused = ch }, onOk = { playAt(ch) }, onMenu = { menu = ch })
+                                modifier = if (ch.key == targetKey) Modifier.focusRequester(targetFr) else Modifier,
+                                onFocus = { focused = ch; focusKey = ch.key; lastIdx = i }, onOk = { playAt(ch) }, onMenu = { menu = ch })
                         }
                     }
                 }
             }
-            PreviewPane(repo, focused ?: chans.firstOrNull())
+            PreviewPane(repo, focused ?: chans.firstOrNull(), jump)
         }
-        Rail(book, entry?.id, railW, railHasFocus, Modifier.align(Alignment.TopStart)
+        Rail(book, entry?.id, railW, railHasFocus, railSelFr, Modifier.align(Alignment.TopStart)
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
-            .onFocusChanged { railHasFocus = it.hasFocus }) { e -> pick(e); railHasFocus = false; runCatching { listFr.requestFocus() } }
+            .onFocusChanged { railHasFocus = it.hasFocus }
+            .onPreviewKeyEvent { e ->
+                // Left from the categories opens the main menu (same as the other tabs)
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { SideMenu.open(); true } else false
+            }) { e -> pick(e) }
     }
 
     menu?.let { ch ->
@@ -117,7 +177,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 }
 
 @Composable
-private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
+private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
     Column(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(Radii.panel))
         .background(if (open) Pal.Surface.copy(alpha = 0.97f) else Pal.Surface.copy(alpha = 0.55f)).padding(vertical = 8.dp)) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -125,6 +185,7 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                 var f by remember { mutableStateOf(false) }
                 val on = e.id == selId
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(Radii.row))
+                    .then(if (on) Modifier.focusRequester(selFr) else Modifier)
                     .onFocusChanged { f = it.isFocused }
                     .background(if (f) Pal.FocusBg else if (on) Pal.Soft else androidx.compose.ui.graphics.Color.Transparent)
                     .combinedClickable(onClick = { onPick(e) })
@@ -144,14 +205,14 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
 }
 
 @Composable
-private fun BrowseRow(repo: Repo, ch: Item, playing: Boolean, onFocus: () -> Unit, onOk: () -> Unit, onMenu: () -> Unit) {
+private fun BrowseRow(repo: Repo, ch: Item, playing: Boolean, modifier: Modifier, onFocus: () -> Unit, onOk: () -> Unit, onMenu: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
     val minute = rememberMinute()
     val name = remember(ch.name) { ChannelTitle.pretty(ch.name, false) }
     val progs = repo.epg.guide[ch.id]?.progs
     val now = Epg.now(progs, minute)?.title?.takeIf { it.isNotBlank() }
-    Row(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(Radii.row))
+    Row(modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(Radii.row))
         .onFocusChanged { f = it.isFocused; if (it.isFocused) { onFocus(); Keys.focused = ch } }
         .onKeyEvent { e -> if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onMenu(); true } else false }
         .onPreviewKeyEvent { e ->
@@ -182,10 +243,11 @@ private fun BrowseRow(repo: Repo, ch: Item, playing: Boolean, onFocus: () -> Uni
 }
 
 @Composable
-private fun PreviewPane(repo: Repo, ch: Item?) {
+private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
     val minute = rememberMinute()
     Column(Modifier.width(340.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.panel)).background(Pal.Surface.copy(alpha = 0.55f)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (jump.isNotEmpty()) Label("Go to channel $jump", Ts.ROW, Pal.PrimaryText)
         if (ch == null) return@Column
         val progs = repo.epg.guide[ch.id]?.progs
         val now = Epg.now(progs, minute)

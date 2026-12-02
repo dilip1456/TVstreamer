@@ -31,7 +31,7 @@ object LiveBook {
         val map = LinkedHashMap<String, List<Item>>()
         val entries = ArrayList<Entry>()
         for (n in folders.names) {
-            val l = folders.channelItems(n).filter(ok)
+            val l = folders.channelItems(n).filter(ok).distinctBy { it.key }
             if (l.isEmpty()) continue
             val id = folderId(n); map[id] = l; entries += Entry(id, n, Kind.FOLDER, l.size)
         }
@@ -40,7 +40,7 @@ object LiveBook {
         val by = HashMap<String, MutableList<Item>>()
         for (c in channels) if (c.cat in catIds && ok(c)) by.getOrPut(c.cat) { ArrayList() } += c
         for (c in visible) {
-            val l = by[c.id] ?: continue
+            val l = by[c.id]?.distinctBy { it.key } ?: continue
             val id = catId(c.id)
             map[id] = l.sortedWith(compareBy<Item> { if (it.num < 0) Int.MAX_VALUE else it.num }.thenBy { it.name.lowercase() })
             entries += Entry(id, c.title, Kind.CATEGORY, l.size)
