@@ -53,7 +53,9 @@ object Cloud {
     @Volatile private var accessToken = ""
     @Volatile private var accessExp = 0L
 
-    val signedIn: Boolean get() = ::acct.isInitialized && refreshToken.isNotEmpty()
+    /** Bumped when the sign-in changes so screens showing it recompose. */
+    private var signTick by mutableStateOf(0)
+    val signedIn: Boolean get() { signTick; return ::acct.isInitialized && refreshToken.isNotEmpty() }
 
     /** Advanced override: the user's own Google client. Empty = use the client built into the app. */
     var clientId: String
@@ -70,7 +72,7 @@ object Cloud {
     @Volatile private var signingWith: OAuthClient? = null
     private var refreshToken: String
         get() = acct.getString("refresh", "") ?: ""
-        set(v) { acct.edit().putString("refresh", v).commit() }
+        set(v) { acct.edit().putString("refresh", v).commit(); signTick++ }
     /** Also sync portal URL / MAC / serial / password and TMDB/OMDb keys (on by default; the Google client is never synced). */
     var syncSecrets: Boolean
         get() = acct.getBoolean("sync_secrets", true)
@@ -102,6 +104,7 @@ object Cloud {
         name = acct.getString("name", "") ?: ""
         photo = acct.getString("photo", "") ?: ""
         lastSync = acct.getLong("last_sync", 0L)
+        signTick++
         status = if (signedIn) "Signed in" else ""
         hook(r)
     }

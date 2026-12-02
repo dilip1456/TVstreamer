@@ -125,7 +125,6 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     }
 
     // Back from the list opens the categories; from there Back behaves as on the other tabs (top bar, then exit)
-    BackHandler(menu == null && !railHasFocus && !top && entry != null) { runCatching { railSelFr.requestFocus() } }
 
     val railW by animateDpAsState(if (railHasFocus) 250.dp else 64.dp, Motion.spec(), label = "railW")
 
@@ -255,8 +254,12 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
         val now = Epg.now(progs, minute)
         val next = Epg.next(progs, minute)
         Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(Radii.card)).background(Pal.Card), contentAlignment = Alignment.Center) {
-            if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(24.dp), ContentScale.Fit, initialsSize = 28)
-            else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
+            var shown by remember(ch.key) { mutableStateOf(false) }
+            if (!shown) {
+                if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(24.dp), ContentScale.Fit, initialsSize = 28)
+                else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
+            }
+            MiniVideo(repo, ch) { shown = it }
         }
         Label(ChannelTitle.pretty(ch.name, false), Ts.ROW, Pal.Text)
         Label("NOW", Ts.CAPTION, Pal.Dim)
@@ -269,4 +272,35 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
         val d = now?.desc.orEmpty()
         if (d.isNotBlank()) Label(d, Ts.SECONDARY, Pal.Dim, maxLines = 5)
     }
+}
+
+
+/** Small muted live picture of the focused channel. Starts after the focus rests for a moment; one player, reused while browsing. */
+@Composable
+private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val exo = remember {
+        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(UA).setAllowCrossProtocolRedirects(true)
+        androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)))
+            .build().apply { volume = 0f }
+    }
+    DisposableEffect(exo) {
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onRenderedFirstFrame() { onShown(true) }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onShown(false) }
+        }
+        exo.addListener(l)
+        onDispose { exo.removeListener(l); exo.release() }
+    }
+    LaunchedEffect(ch.key) {
+        onShown(false); exo.stop()
+        delay(900)
+        val url = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { repo.api.link(ch, 0).first } }.getOrNull()
+        if (!url.isNullOrEmpty()) { exo.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); exo.prepare(); exo.playWhenReady = true }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { androidx.media3.ui.PlayerView(it).apply { useController = false; isFocusable = false; isFocusableInTouchMode = false; player = exo } },
+        modifier = Modifier.fillMaxSize()
+    )
 }

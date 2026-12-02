@@ -286,6 +286,10 @@ fun App(repo: Repo) {
         tick++
     }
     fun onAppBack() {
+        // Movies, TV Shows and Live TV: one Back returns to Home
+        if ((screen is Screen.MoviesTab || screen is Screen.SeriesTab || screen is Screen.Live) && !search.open && !SideMenu.open && !AppExit.open) {
+            screen = Screen.Home; tick++; return
+        }
         val main = screen is Screen.Home || screen is Screen.MoviesTab || screen is Screen.SeriesTab || screen is Screen.Live
         when (BackNav.action(
             search = search.open,

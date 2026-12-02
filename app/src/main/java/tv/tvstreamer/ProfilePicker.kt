@@ -59,7 +59,7 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
         if (view == "account") {
             val tmp = remember { runCatching { onCommon() }.getOrNull() }
             if (tmp != null) AccountScreen(tmp) { view = "common" } else view = "common"
-        } else CommonSettings(onAccount = { view = "account" }, onDone = { view = "picker" })
+        } else { remember { runCatching { onCommon() } }; CommonSettings(onAccount = { view = "account" }, onDone = { view = "picker" }) }
         return
     }
     LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }

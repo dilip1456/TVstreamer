@@ -116,14 +116,14 @@ fun SettingRow(title: String, value: String = "", modifier: Modifier = Modifier,
     val vg = if (f) Pal.OnFocusPill else Pal.Dim
     val shape = RoundedCornerShape(Radii.row)
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp)
+        modifier.fillMaxWidth().heightIn(min = 36.dp)
             .onFocusChanged { f = it.isFocused }
             .focusCard(onClick, scale = 1.02f, shape = shape)
             .background(bg)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, color = fg, fontSize = Ts.HEAD.sp, fontWeight = if (f || selected) FontWeight.SemiBold else FontWeight.Medium,
+        Text(title, color = fg, fontSize = Ts.ROW.sp, fontWeight = if (f || selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (value.isNotEmpty()) Text(value, color = vg, fontSize = Ts.SECONDARY.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 320.dp))
@@ -138,17 +138,17 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     val ctx = LocalContext.current
     val tv = rememberIsTv()
     val split = !AppUi.phoneNav || tv
-    var portal by remember { mutableStateOf(s.portal) }
-    var mac by remember { mutableStateOf(s.mac) }
-    var serial by remember { mutableStateOf(s.serial) }
-    var pw by remember { mutableStateOf(s.password) }
-    var tmdb by remember { mutableStateOf(s.tmdbKey) }
-    var omdb by remember { mutableStateOf(s.omdbKey) }
-    var gem by remember { mutableStateOf(s.geminiKey) }
-    var osk by remember { mutableStateOf(s.osKey) }
-    var osu by remember { mutableStateOf(s.osUser) }
-    var osp by remember { mutableStateOf(s.osPass) }
-    var sdk by remember { mutableStateOf(s.subdlKey) }
+    var portal by remember { mutableStateOf("") }
+    var mac by remember { mutableStateOf("") }
+    var serial by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }
+    var tmdb by remember { mutableStateOf("") }
+    var omdb by remember { mutableStateOf("") }
+    var gem by remember { mutableStateOf("") }
+    var osk by remember { mutableStateOf("") }
+    var osu by remember { mutableStateOf("") }
+    var osp by remember { mutableStateOf("") }
+    var sdk by remember { mutableStateOf("") }
     var autoNext by remember { mutableStateOf(s.autoNext) }
     var phoneStartLand by remember { mutableStateOf(s.phoneStartLandscape) }
     var updateMode by remember { mutableStateOf(s.updateMode) }
@@ -161,7 +161,17 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     var inDetail by remember { mutableStateOf(false) }
     val secFr = remember { SettingsNav.ALL.associateWith { FocusRequester() } }
     val detailFr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { portal = s.portal; mac = s.mac; serial = s.serial; pw = s.password }
+    // Secrets sit in encrypted storage (slow to open): read them off the main thread so Settings shows at once
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val v = listOf(s.portal, s.mac, s.serial, s.password, s.tmdbKey, s.omdbKey, s.geminiKey, s.osKey, s.osUser, s.osPass, s.subdlKey)
+            withContext(Dispatchers.Main) {
+                portal = v[0]; mac = v[1]; serial = v[2]; pw = v[3]; tmdb = v[4]; omdb = v[5]; gem = v[6]; osk = v[7]; osu = v[8]; osp = v[9]; sdk = v[10]
+                ready = true
+            }
+        }
+    }
     LaunchedEffect(Unit) { if (tv) { delay(150); runCatching { secFr.getValue(SettingsNav.Sec.LIBRARY).requestFocus() } } }
     fun link(name: String, url: String) {
         note = if (openUrl(ctx, url)) "Opened $name in the browser" else "No browser here. Open $url on a phone"
@@ -193,7 +203,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 } else SettingRow(L.SIGN_IN, "Sync your TV and phone") { go(Screen.Account) }
                 if (Cloud.error.isNotEmpty()) Text(Cloud.error, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            SettingsNav.Sec.PORTAL -> {
+            SettingsNav.Sec.PORTAL -> if (!ready) Label("Loading…", Ts.SECONDARY, Pal.Dim) else {
                 Box(first) { SettingField(L.PORTAL_URL, portal) { portal = it } }
                 SettingField(L.MAC, mac) { mac = it }
                 SettingField(L.SERIAL, serial) { serial = it }
@@ -251,7 +261,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 if (s.audioLang.isNotEmpty() || s.subLang.isNotEmpty())
                     SettingRow(L.RESET_TRACKS) { s.audioLang = ""; s.subLang = ""; s.seriesTracks = ""; note = "Audio and subtitle choices reset" }
             }
-            SettingsNav.Sec.KEYS -> {
+            SettingsNav.Sec.KEYS -> if (!ready) Label("Loading…", Ts.SECONDARY, Pal.Dim) else {
                 Box(first) { FieldWithLink({ SettingField(L.TMDB, tmdb, password = true) { tmdb = it } }, "Get Key") { link("TMDB", TMDB_KEY_URL) } }
                 FieldWithLink({ SettingField(L.OMDB, omdb, password = true) { omdb = it } }, "Get Key") { link("OMDb", OMDB_KEY_URL) }
                 FieldWithLink({ SettingField(L.GEMINI, gem, password = true) { gem = it } }, "Get Key") { link("Google AI Studio", Gemini.KEY_URL) }
@@ -315,7 +325,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     fun DetailPane(which: SettingsNav.Sec, modifier: Modifier) {
         Column(
             modifier.verticalScroll(rememberScrollState()).imePadding().onFocusChanged { inDetail = it.hasFocus },
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(which.title, color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp))
             if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -329,7 +339,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
         LaunchedEffect(Unit) { delay(150); runCatching { detailFr.requestFocus() } }
         Box(Modifier.fillMaxSize().background(Pal.Bg), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Common settings", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
                 if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Detail(SettingsNav.Sec.SHARED, Modifier.focusRequester(detailFr))
@@ -340,7 +350,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     }
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
         if (split) Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Settings", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
                 SettingsNav.ALL.forEach { x ->
                     // Focusing a section shows it on the right (Netflix style); Right / OK go into it
@@ -351,7 +361,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
             sec?.let { DetailPane(it, Modifier.weight(1f).fillMaxHeight()) }
         } else {
             val cur = sec
-            if (cur == null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (cur == null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Settings", color = Pal.PrimaryText, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                     Avatar(52.dp)

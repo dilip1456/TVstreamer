@@ -109,7 +109,7 @@ private const val GENRE_ROWS = 6
 @Composable
 fun posterWidth(isTv: Boolean): Dp {
     val w = LocalConfiguration.current.screenWidthDp
-    return if (isTv) 138.dp else ((w - 28 - 30) / 3.3f).coerceIn(92f, 150f).dp
+    return if (isTv) 112.dp else ((w - 28 - 30) / 3.9f).coerceIn(80f, 120f).dp
 }
 
 /** Requests focus on this element when it was the last one focused on the screen. */
@@ -864,7 +864,7 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
     }
     val state = remember(shelf.key) { repo.listStates.getOrPut("$screen|${shelf.key}") { LazyListState() } }
     val posterW = posterWidth(isTv)
-    val tileW = if (isTv) 200.dp else 150.dp
+    val tileW = if (isTv) 168.dp else 128.dp
     val shown = remember(shelf.items) { shelf.items.distinctBy { it.key }.take(ROW_LIMIT) }
     // Focused card in this row (-1: none) and how many cards there are, so the row's ends never hand focus to another row
     var focusIx by remember(shelf.key) { mutableIntStateOf(-1) }
