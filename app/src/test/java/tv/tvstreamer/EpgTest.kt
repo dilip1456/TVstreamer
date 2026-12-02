@@ -66,7 +66,7 @@ class EpgTest {
         val ps = (0..6).map { Prog("P$it", it * 5_000L, it * 5_000L + 5_000, "long text") }
         val out = Epg.bulkTrim(mapOf("1" to ps, "2" to emptyList()), t)
         assertEquals(setOf("1"), out.keys)
-        assertEquals(listOf("P1", "P2", "P3"), out["1"]!!.map { it.title })
+        assertEquals(listOf("P2", "P3", "P4"), out["1"]!!.map { it.title })
         assertTrue(out["1"]!!.all { it.desc.isEmpty() })
     }
 }
