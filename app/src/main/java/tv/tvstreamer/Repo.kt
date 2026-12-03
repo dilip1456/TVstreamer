@@ -146,6 +146,8 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
             fetchedAt = s.at
             status = ""
             lib.indexKick()   // the channel list is saved: the title index may continue (it waited for this)
+            // The guide for every channel comes in one bulk request shortly after start, so rows are filled when Live TV opens
+            bg.launch { kotlinx.coroutines.delay(3000); runCatching { epg.want(channels.take(80).map { it.id }.filter { it.isNotBlank() }) } }
             StartupTiming.log("live-fetched", "${s.items.size} channels")
         } catch (e: LiveStoppedException) {
             status = ""   // Stop: the request finishes in the background and is saved; Resume joins it
