@@ -744,6 +744,19 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     fun selectMode(name: String) {
         liveMode = LiveModes.DEFAULT   // modes are gone: the profile itself holds the selection (hidden, favourites)
     }
+    var liveCountries by mutableStateOf(store.liveCountries)
+        private set
+    fun setLiveCountries(v: Set<String>) { liveCountries = v; store.liveCountries = v }
+    @Volatile private var countryCache: Pair<Any, Map<String, String>>? = null
+    /** Country per channel key (portal category or channel name; "" when unknown). */
+    fun countryMap(): Map<String, String> {
+        val src = rawChannels
+        countryCache?.takeIf { it.first === src }?.let { return it.second }
+        val t = liveCats.associate { it.id to it.title }
+        val m = src.associate { it.key to Countries.of(t[it.cat].orEmpty(), it.name) }
+        countryCache = src to m
+        return m
+    }
     /** Channel selector mode: a clean-up mode for Live TV. Never saved: the normal list is always Only active. */
     var selectorMode by mutableStateOf(false)
     /** The list view used inside the mode: active, hidden or all. */

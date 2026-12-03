@@ -17,4 +17,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: 8.7
-      - run: gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:assembleRelease --no-daemon
+      - name: Build and test (one retry for transient Maven 429 errors)
+        run: gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:assembleRelease --no-daemon || (sleep 30 && gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:assembleRelease --no-daemon)

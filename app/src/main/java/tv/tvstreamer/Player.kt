@@ -629,7 +629,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     var hideHold by remember { mutableStateOf(false) }
     LaunchedEffect(layer, infoTick, infoFocused, hideHold) {
         if (!repo.selectorMode && layer == LiveOverlay.Layer.INFO && PlayerHide.timeoutWhileFocused(hideHold, infoFocused)) {
-            delay(OverlayLook.INFO_MS)
+            delay(repo.store.infoSecs * 1000L)
             if (!repo.selectorMode && layer == LiveOverlay.Layer.INFO && PlayerHide.timeoutWhileFocused(hideHold, infoFocused)) {
                 layer = LiveOverlay.Layer.NONE
                 hideHold = false

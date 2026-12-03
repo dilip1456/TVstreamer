@@ -63,6 +63,12 @@ fun CatalogSelectorScreen(repo: Repo, go: (Screen) -> Unit) {
         }
     }
 
+    val countryRows by produceState(emptyList<Pair<String, Int>>(), repo.rawChannels, repo.liveCats) {
+        value = withContext(Dispatchers.Default) {
+            repo.countryMap().values.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+        }
+    }
+
     fun saveLangs() {
         if (langs == savedLangs) return
         val v = CatalogSelector.stored(langs)
@@ -148,7 +154,7 @@ fun CatalogSelectorScreen(repo: Repo, go: (Screen) -> Unit) {
                 else PillButton("Done", exit, Modifier.focusRequester(navFr), primary = true, compact = true, size = Ts.HEAD)
             }
             when (step) {
-                0 -> LanguageStep(langRows, langs, tv, firstFr) { langs = it }
+                0 -> LanguageStep(langRows, langs, tv, firstFr, countryRows, repo.liveCountries, { repo.setLiveCountries(it) }) { langs = it }
                 1 -> Column(Modifier.fillMaxSize()) {
                     ButtonFlow {
                         PillButton(CatalogSelector.langLabel(savedLangs), { goStep(0) }, compact = true, size = Ts.HEAD)
@@ -198,7 +204,8 @@ private fun StepDots(step: Int, tv: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun LanguageStep(allRows: List<CatalogSelector.Lang>, sel: Set<String>, tv: Boolean, firstFr: FocusRequester, set: (Set<String>) -> Unit) {
+private fun LanguageStep(allRows: List<CatalogSelector.Lang>, sel: Set<String>, tv: Boolean, firstFr: FocusRequester,
+                         countries: List<Pair<String, Int>>, selC: Set<String>, setC: (Set<String>) -> Unit, set: (Set<String>) -> Unit) {
     var which by remember { mutableIntStateOf(TickFilter.ALL) }
     var keep by remember { mutableStateOf<Set<String>?>(null) }
     val rows = if (keep == null) allRows else allRows.filter { it.name in keep!! }
@@ -226,6 +233,16 @@ private fun LanguageStep(allRows: List<CatalogSelector.Lang>, sel: Set<String>, 
                 ).joinToString(" · ")
                 Tile(l.name, counts, on, if (i == 0) Modifier.focusRequester(firstFr) else Modifier) {
                     set(if (on) sel - l.name else sel + l.name)
+                }
+            }
+            if (countries.isNotEmpty()) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Text(if (selC.isEmpty()) "Countries (Live TV): all" else "Countries (Live TV): ${selC.size} selected",
+                        color = Pal.Dim, fontSize = Ts.SECONDARY.sp, modifier = Modifier.padding(top = 10.dp))
+                }
+                itemsIndexed(countries, key = { _, c -> "country:" + c.first }) { _, c ->
+                    val on = c.first in selC
+                    Tile(c.first, "%,d ch".format(c.second), on, Modifier) { setC(if (on) selC - c.first else selC + c.first) }
                 }
             }
         }

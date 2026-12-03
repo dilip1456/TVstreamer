@@ -274,6 +274,14 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         get() = p.getString("series_tracks", "") ?: ""
         set(v) { p.edit().putString("series_tracks", v).apply() }
 
+    /** Live countries to show (empty = every country). Per profile. */
+    var liveCountries: Set<String>
+        get() = p.getStringSet("live_countries", emptySet())?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("live_countries", v).apply() }
+    /** Seconds the channel strip stays on screen after zapping (1, 2, 3 or 5). Per profile. */
+    var infoSecs: Int
+        get() = p.getInt("info_secs", 2).coerceIn(1, 10)
+        set(v) { p.edit().putInt("info_secs", v).apply() }
     /** Subtitle text size: small, normal, large or huge. Synced. */
     var subSize: String
         get() = p.getString("sub_size", "normal") ?: "normal"

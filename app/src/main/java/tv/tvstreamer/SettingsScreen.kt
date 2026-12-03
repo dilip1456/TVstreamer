@@ -158,6 +158,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     var learn by remember { mutableStateOf<Pair<String, String>?>(null) }
     var wlPage by remember { mutableStateOf("") }
     var clearHist by remember { mutableStateOf(false) }
+    var infoPop by remember { mutableStateOf(false) }
     var sec by remember { mutableStateOf(if (split) SettingsNav.Sec.LIBRARY else null) }
     var inDetail by remember { mutableStateOf(false) }
     val secFr = remember { SettingsNav.ALL.associateWith { FocusRequester() } }
@@ -237,6 +238,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 SettingRow(L.CLEAR_HISTORY, "Continue watching and resume points") { clearHist = true }
             }
             SettingsNav.Sec.PLAYBACK -> {
+                SettingRow("Channel info", "${s.infoSecs} s") { infoPop = true }
                 SettingRow(L.AUTOPLAY, if (autoNext) "On" else "Off", first) { autoNext = !autoNext; s.autoNext = autoNext }
                 SettingRow(L.PICTURE, L.aspectLabel(aspect)) { aspect = L.nextAspect(aspect); s.aspect = aspect }
                 if (AppUi.phoneNav) SettingRow(L.PHONE_ORIENTATION, if (phoneStartLand) "Landscape" else "Portrait") {
@@ -362,6 +364,8 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
             } else DetailPane(cur, Modifier.fillMaxSize().padding(16.dp))
         }
         learn?.let { (t, b) -> InfoDialog(t, b) { learn = null } }
+        if (infoPop) ChoiceDialog("Channel info stays for", listOf(1, 2, 3, 5).map { n -> ((if (s.infoSecs == n) "✓  " else "") + "$n s") to { s.infoSecs = n; infoPop = false } },
+            focusKey = "info-secs") { infoPop = false }
         if (clearHist) ChoiceDialog(SettingsLabels.CLEAR_HISTORY, listOf(
             SettingsLabels.CLEAR_DAY to { s.clearHistory(24 * 3600_000L); note = "Cleared last 24 hours"; clearHist = false },
             SettingsLabels.CLEAR_ALL to { s.clearHistory(); note = "All history cleared"; clearHist = false },

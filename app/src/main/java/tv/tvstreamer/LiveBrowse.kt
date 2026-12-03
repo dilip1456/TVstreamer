@@ -42,8 +42,10 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     // The normal list is always Only active; All and Only hidden exist only inside channel selector mode
     val view = if (repo.selectorMode) repo.selectorView else "active"
     val book = remember(repo.rawChannels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs,
-        repo.liveIndex.info, repo.folders, recentKey, repo.adultVer, view) {
-        val src = if (view == "hidden") repo.rawChannels.filter { !repo.isOn(it) } else repo.rawChannels
+        repo.liveIndex.info, repo.folders, recentKey, repo.adultVer, view, repo.liveCountries) {
+        val cm = if (repo.liveCountries.isEmpty()) emptyMap() else repo.countryMap()
+        val byCountry = if (cm.isEmpty()) repo.rawChannels else repo.rawChannels.filter { Countries.ok(cm[it.key].orEmpty(), repo.liveCountries) }
+        val src = if (view == "hidden") byCountry.filter { !repo.isOn(it) } else byCountry
         LiveBook.build(src, repo.liveCats, repo.liveOrder, if (view == "active") repo.hidden else emptySet(), repo.showAdult, repo.liveLangs,
             repo.liveIndex.info, repo.folders, repo.store.list("recent"))
     }
