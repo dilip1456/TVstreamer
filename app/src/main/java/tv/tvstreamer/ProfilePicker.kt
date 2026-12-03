@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * "Who is watching?" (2.0). The text field at the top looks like a label ("Choose your profile") but takes text: the
@@ -261,44 +262,83 @@ private fun PadKey(label: String, modifier: Modifier, onClick: () -> Unit) {
 }
 
 
-/** Common details (portal, MAC, serial, lock password, Google account). Self-contained so it cannot break on profile state. */
+/** Common to every profile: Google account, portal, MAC, serial, lock password and all API keys. Self-contained. */
 @Composable
 fun CommonSettings(onAccount: () -> Unit, onDone: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val store = remember { runCatching { Store(ctx.applicationContext, ProfileIds.MAIN) }.getOrNull() }
     val crash = remember { CrashNote.last(ctx) }
-    var portal by remember { mutableStateOf(store?.portal.orEmpty()) }
-    var mac by remember { mutableStateOf(store?.mac.orEmpty()) }
-    var serial by remember { mutableStateOf(store?.serial.orEmpty()) }
-    var pw by remember { mutableStateOf(store?.password.orEmpty()) }
+    var ready by remember { mutableStateOf(false) }
+    val f = remember { mutableStateListOf("", "", "", "", "", "", "", "", "", "", "") }   // portal mac serial pw tmdb omdb gemini osKey osUser osPass subdl
     var note by remember { mutableStateOf(if (store == null) "Could not open the saved settings" else "") }
+    LaunchedEffect(store) {
+        val st = store ?: return@LaunchedEffect
+        val v = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { listOf(st.portal, st.mac, st.serial, st.password, st.tmdbKey, st.omdbKey, st.geminiKey, st.osKey, st.osUser, st.osPass, st.subdlKey) }.getOrNull()
+        }
+        if (v != null) v.forEachIndexed { i, x -> f[i] = x } else note = "Could not read the saved settings"
+        ready = true
+    }
+    fun link(url: String) { if (!openUrl(ctx, url)) note = "No browser here. Open $url on a phone" }
     val signed = runCatching { Cloud.signedIn }.getOrDefault(false)
     val who = runCatching { Cloud.email }.getOrDefault("")
     Box(Modifier.fillMaxSize().background(Pal.Bg), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.Text("Common settings", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
             androidx.compose.material3.Text("Shared by every profile. Everything else is saved per profile.", color = Pal.Dim, fontSize = Ts.SECONDARY.sp)
             if (note.isNotEmpty()) androidx.compose.material3.Text(note, color = Pal.Warn, fontSize = Ts.SECONDARY.sp)
             androidx.compose.material3.Text("Google account", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
             androidx.compose.material3.Text(if (signed) who.ifEmpty { "Signed in" } else "Not signed in", color = Pal.Dim, fontSize = Ts.ROW.sp)
-            PillButton(if (signed) "Account and sync" else "Sign in", onAccount)
-            androidx.compose.material3.Text("Portal, MAC and serial", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
-            SettingField("Portal URL", portal) { portal = it }
-            SettingField("MAC address", mac) { mac = it }
-            SettingField("Serial number", serial) { serial = it }
-            SettingField("Lock password", pw, password = true) { pw = it }
-            PillButton("Save", {
-                val st = store
-                if (st == null) note = "Nothing saved" else runCatching {
-                    st.portal = portal; st.mac = mac.trim().uppercase(); st.serial = serial.trim(); st.password = pw
-                    note = "Saved"
-                }.onFailure { note = "Save failed: ${it.message}" }
-            }, primary = true)
-            PillButton("Back", onDone)
+            PillButton(if (signed) "Account and sync" else "Sign in", onAccount, compact = true)
+            if (!ready) androidx.compose.material3.Text("Loading…", color = Pal.Dim, fontSize = Ts.SECONDARY.sp) else {
+                androidx.compose.material3.Text("Portal", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
+                SettingField("Portal URL", f[0]) { f[0] = it }
+                SettingField("MAC address", f[1]) { f[1] = it }
+                SettingField("Serial number", f[2]) { f[2] = it }
+                SettingField("Lock password", f[3], password = true) { f[3] = it }
+                PillButton("Save portal", {
+                    val st = store
+                    if (st == null) note = "Nothing saved" else runCatching {
+                        st.portal = f[0]; st.mac = f[1].trim().uppercase(); st.serial = f[2].trim(); st.password = f[3]
+                        note = "Portal saved. Open a profile to load it."
+                    }.onFailure { note = "Save failed: ${it.message}" }
+                }, primary = true, compact = true)
+                androidx.compose.material3.Text("API keys (all optional)", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
+                FieldWithLink({ SettingField("TMDB API key", f[4], password = true) { f[4] = it } }, "Get Key") { link(TMDB_KEY_URL) }
+                FieldWithLink({ SettingField("OMDb API key", f[5], password = true) { f[5] = it } }, "Get Key") { link(OMDB_KEY_URL) }
+                FieldWithLink({ SettingField("Gemini API key", f[6], password = true) { f[6] = it } }, "Get Key") { link(Gemini.KEY_URL) }
+                FieldWithLink({ SettingField("OpenSubtitles API key", f[7], password = true) { f[7] = it } }, "Get Key") { link(OpenSubs.KEY_URL) }
+                SettingField("OpenSubtitles username", f[8]) { f[8] = it }
+                SettingField("OpenSubtitles password", f[9], password = true) { f[9] = it }
+                FieldWithLink({ SettingField("SubDL API key", f[10], password = true) { f[10] = it } }, "Get Key") { link(SubDl.KEY_URL) }
+                PillButton("Save and test keys", {
+                    val st = store
+                    if (st == null) { note = "Nothing saved"; return@PillButton }
+                    runCatching {
+                        st.tmdbKey = f[4]; st.omdbKey = f[5]; st.osKey = f[7]; st.subdlKey = f[10]
+                        if (f[8] != st.osUser) st.osUser = f[8]
+                        if (f[9] != st.osPass) st.osPass = f[9]
+                        Tmdb.setKeys(f[4], f[5]); st.geminiKey = f[6]; Gemini.useKey(f[6])
+                    }.onFailure { note = "Save failed: ${it.message}"; return@PillButton }
+                    note = "Testing keys…"
+                    scope.launch {
+                        val parts = mutableListOf<String>()
+                        if (f[4].isNotBlank() || f[5].isNotBlank()) parts += kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Tmdb.test(f[4], f[5]) }
+                        if (f[6].isNotBlank()) parts += kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Gemini.test(f[6]) }
+                        if (f[7].isNotBlank()) parts += "OpenSubtitles saved"
+                        if (f[10].isNotBlank()) parts += "SubDL saved"
+                        note = parts.joinToString(" · ").ifEmpty { "Saved" }
+                    }
+                }, primary = true, compact = true)
+                androidx.compose.material3.Text("Keys sync with your Google account. TMDB: posters and plots. OMDb: IMDb ratings. Gemini: suggestions and voice. OpenSubtitles and SubDL: subtitles.",
+                    color = Pal.Dim, fontSize = Ts.CAPTION.sp)
+            }
+            PillButton("Back", onDone, compact = true)
             if (crash.isNotEmpty()) {
                 androidx.compose.material3.Text("Last crash report", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
-                PillButton("Copy report", { note = if (copyText(ctx, "Crash report", crash)) "Report copied to the clipboard" else "Could not copy" })
+                PillButton("Copy report", { note = if (copyText(ctx, "Crash report", crash)) "Report copied to the clipboard" else "Could not copy" }, compact = true)
                 androidx.compose.material3.Text(crash.take(1500), color = Pal.Dim, fontSize = 11.sp)
             }
             Spacer(Modifier.height(40.dp))

@@ -151,8 +151,6 @@ fun CatalogSelectorScreen(repo: Repo, go: (Screen) -> Unit) {
                 0 -> LanguageStep(langRows, langs, tv, firstFr) { langs = it }
                 1 -> Column(Modifier.fillMaxSize()) {
                     ButtonFlow {
-                        PillButton((if (mode == LiveModes.DEFAULT) "Default" else mode) + "  ▾", { modes = true },
-                            selected = true, compact = true, size = Ts.HEAD)
                         PillButton(CatalogSelector.langLabel(savedLangs), { goStep(0) }, compact = true, size = Ts.HEAD)
                         FilterChips(catFilter, { w -> catFilter = w; catKeep = TickFilter.keep(w, columns.values.flatten().map { it.key }, ::on) })
                     }

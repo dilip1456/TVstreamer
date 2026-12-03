@@ -45,6 +45,8 @@ sealed interface Screen {
     object Categories : Screen
     object Remote : Screen
     object Account : Screen
+    /** Google account, portal and API keys: common to every profile. */
+    object Common : Screen
     object Profile : Screen
     /** Language checklist for a tab ("movies" / "series"). */
     class Languages(val tab: String, val back: Screen) : Screen
@@ -282,6 +284,7 @@ fun App(repo: Repo) {
             Screen.LiveOrganize -> Screen.Live
             Screen.Remote -> Screen.Settings
             Screen.Account -> Screen.Settings
+            Screen.Common -> Screen.Settings
             Screen.Categories -> if (AppUi.phoneNav) Screen.Settings else Screen.Home
             else -> Screen.Home
         }
@@ -468,6 +471,7 @@ fun App(repo: Repo) {
                     Screen.Settings -> SettingsScreen(repo, go)
                     Screen.Categories -> CategoriesScreen(repo, go)
                     Screen.Remote -> RemoteScreen { back() }
+                    Screen.Common -> CommonSettings(onAccount = { go(Screen.Account) }, onDone = { back() })
                     Screen.Account -> AccountScreen(repo) { screen = Screen.Home; tick++ }
                     Screen.Profile -> SettingsScreen(repo, go)   // the old Preferences screen is merged into Settings
                     is Screen.Languages -> LanguagesScreen(repo, s.tab) { back() }

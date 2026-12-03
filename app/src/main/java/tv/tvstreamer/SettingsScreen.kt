@@ -41,7 +41,7 @@ object SettingsNav {
         KEYS("API Keys"), APP("App")
     }
     /** Per profile sections. The common ones (Google account, endpoint, MAC, serial) live behind the gear on the profile screen. */
-    val ALL = listOf(Sec.LIBRARY, Sec.PLAYBACK, Sec.KEYS, Sec.APP)
+    val ALL = listOf(Sec.LIBRARY, Sec.PLAYBACK, Sec.SHARED, Sec.APP)
 
     /** Back: from a section's rows up to the section list (TV) / the list of sections (phone); from there, leave. */
     fun back(inDetail: Boolean): Boolean = inDetail   // true = handled here (go up one level)
@@ -157,6 +157,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     var note by remember { mutableStateOf("") }
     var learn by remember { mutableStateOf<Pair<String, String>?>(null) }
     var wlPage by remember { mutableStateOf("") }
+    var clearHist by remember { mutableStateOf(false) }
     var sec by remember { mutableStateOf(if (split) SettingsNav.Sec.LIBRARY else null) }
     var inDetail by remember { mutableStateOf(false) }
     val secFr = remember { SettingsNav.ALL.associateWith { FocusRequester() } }
@@ -188,12 +189,8 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
         val L = SettingsLabels
         when (which) {
             SettingsNav.Sec.SHARED -> {
-                Label("Common to every profile. Everything else is saved per profile.", Ts.SECONDARY, Pal.Dim, maxLines = 3)
-                Label("Google account", Ts.HEAD, Pal.Text)
-                Detail(SettingsNav.Sec.ACCOUNT, first)
-                Spacer(Modifier.height(8.dp))
-                Label("Portal, endpoint, MAC and serial", Ts.HEAD, Pal.Text)
-                Detail(SettingsNav.Sec.PORTAL, Modifier)
+                SettingRow("Common settings", "Google account, portal, API keys", first) { go(Screen.Common) }
+                Label("Shared by every profile.", Ts.SECONDARY, Pal.Dim, maxLines = 2)
             }
             SettingsNav.Sec.ACCOUNT -> {
                 SettingRow(L.GOOGLE_ACCOUNT, if (Cloud.signedIn) Cloud.email.ifEmpty { "Signed in" } else "Not signed in", first) { go(Screen.Account) }
@@ -216,7 +213,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 }, primary = true)
             }
             SettingsNav.Sec.LIBRARY -> {
-                SettingRow(L.CATALOG_SELECTOR, "Movies, series and Live TV", first) { go(Screen.Categories) }
+                SettingRow(L.CATALOG_SELECTOR, "Languages, categories and channels for Movies, Series and Live TV", first) { go(Screen.Categories) }
                 // 1.97: several watchlists; Add to Watchlist uses the default one
                 SettingRow(L.DEFAULT_WATCHLIST, repo.defaultList().name) { wlPage = "default" }
                 SettingRow(L.MANAGE_WATCHLISTS, repo.watchLists.size.let { if (it == 1) "1 list" else "$it lists" }) { wlPage = "manage" }
@@ -237,17 +234,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                     }
                 }
                 if (lib.stopped && !lib.loading && !lib.indexing) SettingRow(L.RESUME_LOADING) { lib.resume(); note = "Loading resumed" }
-                var clearHist by remember { mutableStateOf(false) }
-                if (!clearHist) {
-                    SettingRow(L.CLEAR_HISTORY, "Continue watching and resume points") { clearHist = true }
-                } else {
-                    SettingRow(L.CLEAR_DAY) { s.clearHistory(24 * 3600_000L); note = "Cleared last 24 hours"; clearHist = false }
-                    SettingRow(L.CLEAR_ALL) { s.clearHistory(); note = "All history cleared"; clearHist = false }
-                    SettingRow(L.CANCEL) { clearHist = false }
-                }
-                SettingRow(L.LANG_MOVIES) { go(Screen.Languages("movies", Screen.Settings)) }
-                SettingRow(L.LANG_SERIES) { go(Screen.Languages("series", Screen.Settings)) }
-                SettingRow(L.LANG_LIVE) { go(Screen.Languages("live", Screen.Settings)) }
+                SettingRow(L.CLEAR_HISTORY, "Continue watching and resume points") { clearHist = true }
             }
             SettingsNav.Sec.PLAYBACK -> {
                 SettingRow(L.AUTOPLAY, if (autoNext) "On" else "Off", first) { autoNext = !autoNext; s.autoNext = autoNext }
@@ -375,6 +362,10 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
             } else DetailPane(cur, Modifier.fillMaxSize().padding(16.dp))
         }
         learn?.let { (t, b) -> InfoDialog(t, b) { learn = null } }
+        if (clearHist) ChoiceDialog(SettingsLabels.CLEAR_HISTORY, listOf(
+            SettingsLabels.CLEAR_DAY to { s.clearHistory(24 * 3600_000L); note = "Cleared last 24 hours"; clearHist = false },
+            SettingsLabels.CLEAR_ALL to { s.clearHistory(); note = "All history cleared"; clearHist = false },
+            SettingsLabels.CANCEL to { clearHist = false }), focusKey = "clear-history") { clearHist = false }
         when (wlPage) {
             "default" -> ChoiceDialog(SettingsLabels.DEFAULT_WATCHLIST, repo.watchLists.map { l ->
                 ((if (l.id == repo.defaultList().id) "✓  " else "") + l.name) to { repo.setDefaultList(l.id); note = "${l.name} is now the default watchlist"; wlPage = "" }

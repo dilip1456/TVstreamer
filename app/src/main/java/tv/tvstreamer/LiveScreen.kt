@@ -592,7 +592,7 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
                         if (cats.isNotEmpty()) Label("Rewind or Channel +/− pages the list  ·  Left opens categories",
                             Ts.CAPTION, Pal.Dim.copy(alpha = 0.8f), Modifier.padding(top = 2.dp))
                     }
-                    PillButton(if (mode == LiveModes.DEFAULT) "Mode" else mode, { popup = "modes" },
+                    PillButton("More", { popup = "more" },
                         Modifier.onPreviewKeyEvent { e ->
                             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { SideMenu.open(actionFr); true } else false
                         }.onFocusChanged { if (it.isFocused) SideMenu.rememberContent(actionFr) }.focusRequester(actionFr),
@@ -620,7 +620,6 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 Label("Live TV", Ts.TITLE, Pal.Text, Modifier.weight(1f))
-                PillButton(if (mode == LiveModes.DEFAULT) "Mode" else mode, { popup = "modes" }, size = Ts.SECONDARY, compact = true, selected = mode != LiveModes.DEFAULT)
                 PillButton(LiveSummary.langButton(langs), { popup = "langs" }, size = Ts.SECONDARY, compact = true, selected = langs != null)
                 PillButton("⋮", { popup = "more" }, size = Ts.SECONDARY, compact = true)
             }

@@ -737,19 +737,18 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         fetchDay = { id -> api.dayEpg(id) }, fetchBulk = { api.bulkEpg() }, load = { store.cacheRead("epg.json") }, save = { store.cacheWrite("epg.json", it) })
 
     /** Current Live TV mode: "" = Default (every channel not hidden), else a custom mode's name. */
-    var liveMode by mutableStateOf(store.sort("live_mode", LiveModes.DEFAULT))
+    var liveMode by mutableStateOf(LiveModes.DEFAULT)
         private set
     fun selectMode(name: String) {
-        liveMode = if (name in folders.folders) name else LiveModes.DEFAULT
-        store.saveSort("live_mode", liveMode)
+        liveMode = LiveModes.DEFAULT   // modes are gone: the profile itself holds the selection (hidden, favourites)
     }
     /** Live TV list view (All channels, scroll, focused channel), kept across the player and restarts (1.53). */
     var liveView by mutableStateOf(LiveView.decode(store.sort("live_view", "")))
         private set
     fun saveLiveView(v: LiveView) { if (v != liveView) { liveView = v; store.saveSort("live_view", v.encode()) } }
     /** The mode actually used ("" when the saved one was deleted, e.g. on another device). */
-    fun mode(): String = liveMode.takeIf { it in folders.folders } ?: LiveModes.DEFAULT
-    val modes: List<String> get() = folders.names
+    fun mode(): String = LiveModes.DEFAULT
+    val modes: List<String> get() = emptyList()
 
     fun createMode(name: String, current: List<Item>?): String? {
         val n = FolderSet.clean(name)

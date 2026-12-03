@@ -198,7 +198,6 @@ fun ChannelMenu(repo: Repo, ch: Item, @Suppress("UNUSED_PARAMETER") folder: Stri
             on -> "Remove from \"$mode\""
             else -> "Add to \"$mode\""
         } to { repo.toggleOn(ch); onClose() })
-        if (repo.modes.isNotEmpty() || mode == LiveModes.DEFAULT) add("Add to a Mode…" to { page = "modes" })
         if (onGuide != null) add("Guide and Schedule" to { onGuide() })
         if (next != null) add((if (repo.hasReminder(ch, next)) "Cancel Reminder: " else "Remind Me: ") + "${next.title} ${hhmm(next.start)}" to {
             val set = repo.toggleReminder(ch, next)
