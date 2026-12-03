@@ -154,7 +154,7 @@ fun CatalogSelectorScreen(repo: Repo, go: (Screen) -> Unit) {
                 else PillButton("Done", exit, Modifier.focusRequester(navFr), primary = true, compact = true, size = Ts.HEAD)
             }
             when (step) {
-                0 -> LanguageStep(langRows, langs, tv, firstFr, countryRows, repo.liveCountries, { repo.setLiveCountries(it) }) { langs = it }
+                0 -> LanguageStep(langRows, langs, tv, firstFr, countryRows, repo.liveCountries, { repo.chooseCountries(it) }) { langs = it }
                 1 -> Column(Modifier.fillMaxSize()) {
                     ButtonFlow {
                         PillButton(CatalogSelector.langLabel(savedLangs), { goStep(0) }, compact = true, size = Ts.HEAD)

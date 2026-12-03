@@ -746,7 +746,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     }
     var liveCountries by mutableStateOf(store.liveCountries)
         private set
-    fun setLiveCountries(v: Set<String>) { liveCountries = v; store.liveCountries = v }
+    fun chooseCountries(v: Set<String>) { liveCountries = v; store.liveCountries = v }
     @Volatile private var countryCache: Pair<Any, Map<String, String>>? = null
     /** Country per channel key (portal category or channel name; "" when unknown). */
     fun countryMap(): Map<String, String> {
