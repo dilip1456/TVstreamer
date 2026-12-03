@@ -737,12 +737,19 @@ class Library(private val repo: Repo) {
      * Sort groups. Items with the field missing (no "added" date, no year, no rating) go LAST,
      * in their original order; the others are ordered newest / highest first (A–Z ascending).
      */
-    fun sort(groups: List<Group>, mode: String): List<Group> = when (mode) {
-        Sorts.ADDED -> groups.sortedWith(compareBy<Group> { if (it.items.maxOf { x -> x.addedMs } > 0) 0 else 1 }.thenByDescending { it.items.maxOf { x -> x.addedMs } })
-        Sorts.YEAR -> groups.sortedWith(compareBy<Group> { if (releaseOf(it.best) > 0) 0 else 1 }.thenByDescending { releaseOf(it.best) })
-        Sorts.RATING -> groups.sortedWith(compareBy<Group> { if (ratingOf(it.best) > 0) 0 else 1 }.thenByDescending { ratingOf(it.best) })
-        Sorts.AZ -> groups.sortedBy { Tags.norm(it.best.parsed.title).ifEmpty { "\uFFFF" } }
-        else -> groups
+    fun sort(groups: List<Group>, mode: String): List<Group> {
+        // Keys are read once per group: the metadata cache fills in the background, and a key that changes
+        // while the sort runs breaks its ordering rules (the crash on opening a profile)
+        return when (mode) {
+            Sorts.ADDED -> groups.map { g -> g to g.items.maxOf { x -> x.addedMs } }
+                .sortedWith(compareBy<Pair<Group, Long>> { if (it.second > 0) 0 else 1 }.thenByDescending { it.second }).map { it.first }
+            Sorts.YEAR -> groups.map { g -> g to releaseOf(g.best) }
+                .sortedWith(compareBy<Pair<Group, Int>> { if (it.second > 0) 0 else 1 }.thenByDescending { it.second }).map { it.first }
+            Sorts.RATING -> groups.map { g -> g to ratingOf(g.best) }
+                .sortedWith(compareBy<Pair<Group, Double>> { if (it.second > 0) 0 else 1 }.thenByDescending { it.second }).map { it.first }
+            Sorts.AZ -> groups.map { g -> g to Tags.norm(g.best.parsed.title).ifEmpty { "\uFFFF" } }.sortedBy { it.second }.map { it.first }
+            else -> groups
+        }
     }
 
     fun genresOf(i: Item): List<String> =
