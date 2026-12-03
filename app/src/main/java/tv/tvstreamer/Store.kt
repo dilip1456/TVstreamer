@@ -27,8 +27,8 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
 
     // Prefs + internal file (always writable) + external file (survives reinstall)
     private val sec: SharedPreferences = ctx.getSharedPreferences("secure", Context.MODE_PRIVATE)
-    /** API keys and logins for subtitles / metadata / AI: one set per profile (Main keeps the original file). The portal login above is common. */
-    private val keys: SharedPreferences = if (profile == ProfileIds.MAIN) sec else ctx.getSharedPreferences("secure_$profile", Context.MODE_PRIVATE)
+    /** API keys and logins for subtitles / metadata / AI: common to every profile, like the portal login. */
+    private val keys: SharedPreferences = sec
     private val internalCfg: File = File(dir, "config.json")
     private val externalCfg: File = File(Environment.getExternalStorageDirectory(), "TVStreamer/config.json")
 
@@ -325,7 +325,7 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     private val enc: SharedPreferences by lazy {
         runCatching {
             val mk = androidx.security.crypto.MasterKey.Builder(appCtx).setKeyScheme(androidx.security.crypto.MasterKey.KeyScheme.AES256_GCM).build()
-            androidx.security.crypto.EncryptedSharedPreferences.create(appCtx, if (profile == ProfileIds.MAIN) "secure_ai" else "secure_ai_$profile", mk,
+            androidx.security.crypto.EncryptedSharedPreferences.create(appCtx, "secure_ai", mk,
                 androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
         }.getOrElse { keys }
