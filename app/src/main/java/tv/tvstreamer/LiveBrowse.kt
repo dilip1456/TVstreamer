@@ -298,12 +298,12 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
 }
 
 
-/** Small muted live picture of the focused channel. Starts after the focus rests for a moment; one player, reused while browsing. */
+/** Small live picture of the focused channel (muted). Starts after the focus rests for a moment; one player, reused while browsing. */
 @Composable
 private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val http = remember { androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(UA).setAllowCrossProtocolRedirects(true) }
     val exo = remember {
-        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(UA).setAllowCrossProtocolRedirects(true)
         androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)))
             .build().apply { volume = 0f }
@@ -314,15 +314,24 @@ private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onShown(false) }
         }
         exo.addListener(l)
-        onDispose { exo.removeListener(l); exo.release() }
+        onDispose {
+            exo.removeListener(l)
+            // OK on a channel hands this running stream to the full-screen player; only release what nobody took
+            if (LivePreviewHub.claimed !== exo) exo.release()
+            LivePreviewHub.clear(exo)
+        }
     }
     LaunchedEffect(ch.key) {
-        onShown(false); exo.stop()
+        onShown(false); LivePreviewHub.current = null; exo.stop()
         delay(500)
         val got = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { repo.api.link(ch, 0) } }.getOrNull()
         val url = got?.first
-        if (got != null && !url.isNullOrEmpty()) LiveLinkCache.put(ch.key, got)
-        if (!url.isNullOrEmpty()) { exo.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); exo.prepare(); exo.playWhenReady = true }
+        if (got != null && !url.isNullOrEmpty()) {
+            LiveLinkCache.put(ch.key, got)
+            http.setDefaultRequestProperties(repo.api.streamHeaders())
+            exo.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); exo.prepare(); exo.playWhenReady = true
+            LivePreviewHub.current = LivePreviewHub.Live(exo, ch.key, url, got.second)
+        }
     }
     androidx.compose.ui.viewinterop.AndroidView(
         factory = { androidx.media3.ui.PlayerView(it).apply { useController = false; isFocusable = false; isFocusableInTouchMode = false; player = exo } },
@@ -330,6 +339,22 @@ private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
     )
 }
 
+/** The preview's running stream. The full-screen player takes it over when it opens the same channel, so OK shows the same picture at once. */
+object LivePreviewHub {
+    class Live(val exo: androidx.media3.exoplayer.ExoPlayer, val key: String, val url: String, val used: Int)
+    @Volatile var current: Live? = null
+    @Volatile var claimed: androidx.media3.exoplayer.ExoPlayer? = null
+    fun claim(key: String): Live? {
+        val c = current ?: return null
+        if (c.key != key || c.exo.playbackState != androidx.media3.common.Player.STATE_READY) return null
+        claimed = c.exo; current = null
+        return c
+    }
+    fun clear(exo: androidx.media3.exoplayer.ExoPlayer) {
+        if (current?.exo === exo) current = null
+        if (claimed === exo) claimed = null
+    }
+}
 
 /** The stream link the small preview already asked for, handed to the full-screen player so OK starts without a second wait. */
 object LiveLinkCache {

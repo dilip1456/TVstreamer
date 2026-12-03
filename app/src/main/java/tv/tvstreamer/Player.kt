@@ -239,7 +239,16 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     val hideShowFr = remember { FocusRequester() }
 
     val http = remember { OkHttpDataSource.Factory(streamHttp).setUserAgent(UA) }
+    // Live: the preview in the channel list may already be playing this channel; take its stream over (no second wait)
+    val startAt = start.coerceIn(0, (initial.size - 1).coerceAtLeast(0))
+    val adopted = remember { initial.getOrNull(startAt)?.takeIf { it.kind == "itv" }?.let { LivePreviewHub.claim(it.key) } }
+    var adoptedPending by remember { mutableStateOf(adopted != null) }
     val exo = remember {
+        adopted?.exo?.also { x ->
+            x.volume = 1f
+            x.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            x.setHandleAudioBecomingNoisy(true)
+        } ?: run {
         val extractors = DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
             .setConstantBitrateSeekingEnabled(true)
@@ -250,6 +259,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+        }
     }
 
     fun touch() { interact++ }
@@ -519,6 +529,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             }
             override fun onTracksChanged(t: Tracks) { tracks = t }
         }
+        if (adopted != null) { playing = exo.isPlaying; playWhenReady = exo.playWhenReady; buffering = exo.playbackState == Player.STATE_BUFFERING; tracks = exo.currentTracks }
         exo.addListener(l)
         onDispose { saveNow(); exo.removeListener(l); exo.release() }
     }
@@ -543,6 +554,13 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
 
     // Resolve the stream link (fresh create_link each time) and start playback.
     LaunchedEffect(idx, attempt) {
+        if (adoptedPending && adopted != null && attempt == 0 && idx == startAt) {
+            adoptedPending = false
+            err = ""; resolving = false; linkUsed = adopted.used; lastUrl = adopted.url
+            if (!repo.showAdult) repo.markPlayed(item)
+            return@LaunchedEffect
+        }
+        adoptedPending = false
         err = ""
         resolving = true
         mimeTry = if (item.kind == "itv") LinkDiag.formatOf(item.key) else 0   // a format learned from sniffing this channel

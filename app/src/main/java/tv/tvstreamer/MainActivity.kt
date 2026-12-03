@@ -259,7 +259,7 @@ fun App(repo: Repo) {
         ProfileStore(ctx).let { ps ->
             if (ps.needsLanguages(repo.profile)) {
                 ps.languagesDone(repo.profile)
-                screen = Screen.Languages("movies", Screen.Languages("series", Screen.Languages("live", Screen.Home)))
+                screen = Screen.Categories
             }
         }
         StartupTiming.log("local+load", "channels=${repo.channels.size} titles=${repo.lib.size}")
