@@ -108,7 +108,7 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         set(v) { p.edit().putString(WatchLists.PREF_MY_NAME, v).apply() }
 
     fun addRecent(i: Item) {
-        if (i.locked) return
+        if (i.locked && profile != ProfileIds.ADULT) return   // Private keeps its own history
         saveList("recent", (listOf(i) + list("recent").filter { it.key != i.key }).take(30))
     }
 
@@ -116,7 +116,7 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         runCatching { JSONArray(p.getString("resume", "[]")) }.getOrDefault(JSONArray())
 
     fun saveResume(i: Item, pos: Long, dur: Long) {
-        if (i.locked) return
+        if (i.locked && profile != ProfileIds.ADULT) return
         val old = resumeArray()
         val out = JSONArray()
         out.put(i.toJson().put("p", pos).put("d", dur).put("t", System.currentTimeMillis()))

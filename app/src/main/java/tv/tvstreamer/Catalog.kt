@@ -154,7 +154,7 @@ private inline fun <T> safely(f: () -> T): T? = runCatching(f).getOrNull()
  * movies start again, episodes open their series (which continues with the next episode).
  */
 fun heroFromHistory(repo: Repo, mode: String): HeroPick? {
-    val last = repo.store.history().firstOrNull { it.kind == "vod" && repo.listOk(it.locked) && repo.lib.wantItem(it, mode) } ?: return null
+    val last = repo.store.history().firstOrNull { it.kind == "vod" && repo.shown(it) && repo.lib.wantItem(it, mode) } ?: return null
     return heroPickFor(repo, last)
 }
 
@@ -179,7 +179,7 @@ fun heroPicks(repo: Repo, mode: String): List<HeroPick> {
     // No history → no hero recommendations
     if (repo.store.history().isEmpty() && repo.store.continueList().isEmpty()) return emptyList()
     fun ok(i: Item) = i.kind == "vod" && !i.isEpisode() && !i.isEpisodeLike() &&
-        repo.listOk(i.locked) && repo.lib.wantItem(i, mode) &&
+        repo.shown(i) && repo.lib.wantItem(i, mode) &&
         "vod:${i.cat}" !in repo.hidden && "title:${i.key}" !in repo.hidden
     val exclude = HeroOrder.historyKeys(repo.store.history() + repo.store.continueList().map { it.first })
     return HeroOrder.newest(repo.lib.everything(), { it.addedMs }, { HeroOrder.showKey(it) }, exclude, ::ok)
@@ -232,7 +232,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val lib = repo.lib
     var contVer by remember { mutableIntStateOf(0) }
     val cont = remember(tick, contVer) { repo.store.continueList() }
-    val recent = remember(tick) { repo.store.list("recent").filter { repo.listOk(it.locked) }.map(repo::named) }
+    val recent = remember(tick) { repo.store.list("recent").filter { repo.shown(it) }.map(repo::named) }
     var menu by remember { mutableStateOf<Pair<Shelf, Item?>?>(null) }
     var listPick by remember { mutableStateOf<Item?>(null) }
     var listPickBefore by remember { mutableStateOf<List<String>?>(null) }
@@ -274,7 +274,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         if (cats.isEmpty() && tabbed) {
             add(Shelf("empty", if (sensitive) "No password-controlled categories" else "No categories for this tab", emptyList(), "vod"))
         }
-        val c = cont.filter { !sensitive && wantItem(it.first) }
+        val c = cont.filter { repo.shown(it.first) && wantItem(it.first) }
         if (c.isNotEmpty()) {
             val prog = c.associate { (i, p) ->
                 val d = repo.store.resumeInfo(i).second
@@ -322,17 +322,17 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val aiShelf = remember(Ai.suggested, Ai.feedback, Ai.hadAny, repo.favs, repo.userLists, showAdult, mode, Gemini.enabled) {
         if (!Gemini.enabled) null
         else {
-            val left = Ai.visibleFor(repo).filter { repo.listOk(it.locked) && wantItem(it) }
+            val left = Ai.visibleFor(repo).filter { repo.inScope(it) && wantItem(it) }
             if (left.isNotEmpty() || Ai.hadAny) Shelf("ai", "Suggested for you", left, "vod") else null
         }
     }
     val shelves = remember(coreShelves, repo.favs, repo.userLists, repo.myListName, showAdult, mode, aiShelf) {
-        val favVod = repo.favs.filter { repo.listOk(it.locked) && it.kind == "vod" && lib.wantItem(it, mode) }
+        val favVod = repo.favs.filter { repo.shown(it) && it.kind == "vod" && lib.wantItem(it, mode) }
         // 1.97: each watchlist the user made is its own row, right after My List
         val userRows = repo.userLists.mapNotNull { l ->
-            l.items.filter { repo.listOk(it.locked) && lib.wantItem(it, mode) }.takeIf { it.isNotEmpty() }?.let { Shelf("wl:${l.id}", l.name, it, "vod") }
+            l.items.filter { repo.shown(it) && lib.wantItem(it, mode) }.takeIf { it.isNotEmpty() }?.let { Shelf("wl:${l.id}", l.name, it, "vod") }
         }
-        val favCh = if (mode == "home") repo.favs.filter { repo.listOk(it.locked) && it.kind == "itv" } else emptyList()
+        val favCh = if (mode == "home") repo.favs.filter { repo.shown(it) && it.kind == "itv" } else emptyList()
         val skip = setOf("fav", "favc")
         val headIds = setOf("cont", "ai", "recent")
         buildList {
@@ -1239,7 +1239,7 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
         val similar = remember(cur.key, cur.cat, repo.lib.version) {
             if (!repo.lib.hasData || cur.cat.isEmpty()) emptyList()
             else repo.lib.everything().asSequence()
-                .filter { it.kind == "vod" && !it.isEpisode() && it.key != cur.key && it.cat == cur.cat && repo.listOk(it.locked) }
+                .filter { it.kind == "vod" && !it.isEpisode() && it.key != cur.key && it.cat == cur.cat && repo.inScope(it) }
                 .distinctBy { it.key }.take(12).toList()
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = hPad, vertical = if (isTv) 40.dp else 14.dp),

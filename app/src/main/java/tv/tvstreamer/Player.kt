@@ -270,7 +270,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     }
     fun saveNow() {
         val i = cur
-        if (i.kind == "vod" && exo.duration > 0 && exo.duration != C.TIME_UNSET) if (!repo.showAdult) repo.store.saveResume(i, exo.currentPosition, exo.duration)
+        if (i.kind == "vod" && exo.duration > 0 && exo.duration != C.TIME_UNSET) repo.store.saveResume(i, exo.currentPosition, exo.duration)
     }
     // Remember the last episode played for each show (opens the show there next time)
     LaunchedEffect(cur.key) {
@@ -557,7 +557,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         if (adoptedPending && adopted != null && attempt == 0 && idx == startAt) {
             adoptedPending = false
             err = ""; resolving = false; linkUsed = adopted.used; lastUrl = adopted.url
-            if (!repo.showAdult) repo.markPlayed(item)
+            repo.markPlayed(item)
             return@LaunchedEffect
         }
         adoptedPending = false
@@ -596,7 +596,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 if (p > 5000 && (d <= 0 || p < d * 0.95)) exo.seekTo(p)
             }
             exo.playWhenReady = true
-            if (!repo.showAdult) repo.markPlayed(item)
+            repo.markPlayed(item)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -86,7 +86,11 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
         Column(Modifier.widthIn(max = 920.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
             KeyboardGate(Modifier.widthIn(max = 520.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp)) { inner ->
                 androidx.compose.material3.TextField(
-                    value = typed, onValueChange = { typed = it.take(40) }, singleLine = true,
+                    value = typed, onValueChange = {
+                        typed = it.take(40)
+                        // Auto login: the right secret phrase opens Private as soon as it is typed, no Done key needed
+                        if (typed.length >= 4 && ps.phraseOk(typed)) { kb?.hide(); typed = ""; onPick(ProfileIds.ADULT) }
+                    }, singleLine = true,
                     placeholder = { androidx.compose.material3.Text("Choose your profile", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 26.sp, color = Pal.Text) },
                     textStyle = androidx.compose.ui.text.TextStyle(textAlign = TextAlign.Center, fontSize = 26.sp, color = Pal.Text),
                     visualTransformation = PasswordVisualTransformation(),

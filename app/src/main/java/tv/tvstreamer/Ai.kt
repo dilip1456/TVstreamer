@@ -51,7 +51,7 @@ object Ai {
 
     /** Compact library for the prompt: one entry per title (best version), movies and series, respecting the Show adult setting. */
     fun library(repo: Repo): List<LibEntry<Item>> {
-        val all = repo.lib.everything().filter { it.kind == "vod" && !it.isEpisode() && repo.listOk(it.locked) }
+        val all = repo.lib.everything().filter { it.kind == "vod" && !it.isEpisode() && repo.inScope(it) }
         val groups = runCatching { repo.lib.cards(all) }.getOrDefault(emptyList())
         val seen = HashSet<String>()
         val out = ArrayList<LibEntry<Item>>()
