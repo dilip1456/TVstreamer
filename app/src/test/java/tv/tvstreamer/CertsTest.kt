@@ -18,4 +18,10 @@ class CertsTest {
         assertEquals("TV-MA", Certs.pickTv(tv))
         assertEquals("", Certs.pickTv(JSONArray("[]")))
     }
+    @Test fun suggestiveTitles() {
+        assertTrue(AdultContent.suggestive("Dark Desire S02"))
+        assertTrue(AdultContent.suggestive("Erotic Tales"))
+        assertFalse(AdultContent.suggestive("Finding Nemo"))
+        assertFalse(AdultContent.suggestive("Desirable Homes"))
+    }
 }

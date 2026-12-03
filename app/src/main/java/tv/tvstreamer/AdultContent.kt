@@ -17,6 +17,13 @@ object AdultContent {
     /** A category whose name says adult. */
     fun titleAdult(title: String): Boolean = CAT_WORDS.containsMatchIn(title)
 
+    private val SUGGESTIVE = Regex(
+        """\b(erotic\w*|sexy|sexual\w*|sex tape|sex education|nude|nudes|naked|porn\w*|xxx|seduc\w*|seduction|lust\w*|desire|desires|fetish\w*|stripper\w*|escort\w*|playboy|uncensored|uncut|kamasutra|kama sutra|18\+|adults? only|hentai|orgy|mistress|affair|forbidden love|temptation|intimate)\b""",
+        RegexOption.IGNORE_CASE)
+
+    /** A title whose name sounds adult. Only used to list it in Private mode as well; it never hides it from the normal lists. */
+    fun suggestive(title: String): Boolean = title.isNotEmpty() && SUGGESTIVE.containsMatchIn(title)
+
     /** Age or rating text the portal gives (R, TV-MA, NC-17, X, 18, 18+). Everything below that, PG-13 included, stays normal. */
     fun ageAdult(age: String): Boolean {
         val a = age.trim().uppercase().replace(" ", "")
