@@ -18,4 +18,9 @@ jobs:
         with:
           gradle-version: 8.7
       - name: Build and test (one retry for transient Maven 429 errors)
-        run: gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:assembleRelease --no-daemon || (sleep 30 && gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:assembleRelease --no-daemon)
+        run: |
+          for i in 1 2 3; do
+            gradle :app:compileDebugKotlin :app:testDebugUnitTest :app:assembleRelease --no-daemon && exit 0
+            echo "attempt $i failed"; sleep 60
+          done
+          exit 1
