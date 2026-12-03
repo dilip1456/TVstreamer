@@ -59,7 +59,7 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
         if (view == "account") {
             val tmp = remember { runCatching { onCommon() }.getOrNull() }
             if (tmp != null) AccountScreen(tmp) { view = "common" } else view = "common"
-        } else { remember { runCatching { onCommon() } }; CommonSettings(onAccount = { view = "account" }, onDone = { view = "picker" }) }
+        } else { CommonSettings(onAccount = { view = "account" }, onDone = { view = "picker" }) }
         return
     }
     val focusId = list.firstOrNull { it.id == ps.last }?.id ?: list.firstOrNull()?.id

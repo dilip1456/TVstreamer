@@ -109,7 +109,8 @@ class MainActivity : ComponentActivity() {
 
     /** Opens the app for one profile: its own settings, lists and history (the portal login is shared). */
     private fun startProfile(id: String) {
-        repo = Repo(applicationContext, id)
+        // One Repo per profile: opening the common settings and then the profile must not start a second copy of the same data
+        if (!::repo.isInitialized || repo.profile != id || id == ProfileIds.ADULT) repo = Repo(applicationContext, id)
         ProfileGate.lastKeyAt = android.os.SystemClock.elapsedRealtime()
         AppUi.profile = ProfileStore(applicationContext).get(id) ?: Profile(id, if (id == ProfileIds.ADULT) "Private" else "Profile", 0xFF3A4252.toInt())
         Ai.reset()
