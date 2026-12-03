@@ -742,6 +742,11 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     fun selectMode(name: String) {
         liveMode = LiveModes.DEFAULT   // modes are gone: the profile itself holds the selection (hidden, favourites)
     }
+    /** Channel selector mode: a clean-up mode for Live TV. Never saved: the normal list is always Only active. */
+    var selectorMode by mutableStateOf(false)
+    /** The list view used inside the mode: active, hidden or all. */
+    var selectorView by mutableStateOf("active")
+    fun setSelector(on: Boolean) { selectorMode = on; if (!on) selectorView = "active" }
     /** Live TV list view (All channels, scroll, focused channel), kept across the player and restarts (1.53). */
     var liveView by mutableStateOf(LiveView.decode(store.sort("live_view", "")))
         private set

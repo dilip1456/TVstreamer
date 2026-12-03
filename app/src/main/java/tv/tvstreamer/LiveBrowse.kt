@@ -39,11 +39,15 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     DisposableEffect(Unit) { repo.liveOpen = true; repo.liveIndex.ensure(repo.rawChannels, repo.liveCats); onDispose { repo.liveOpen = false } }
     LaunchedEffect(repo.rawChannels, repo.liveCats) { repo.liveIndex.ensure(repo.rawChannels, repo.liveCats) }
     val recentKey = repo.nowPlaying
+    // The normal list is always Only active; All and Only hidden exist only inside channel selector mode
+    val view = if (repo.selectorMode) repo.selectorView else "active"
     val book = remember(repo.rawChannels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs,
-        repo.liveIndex.info, repo.folders, recentKey, repo.adultVer) {
-        LiveBook.build(repo.rawChannels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs,
+        repo.liveIndex.info, repo.folders, recentKey, repo.adultVer, view) {
+        val src = if (view == "hidden") repo.rawChannels.filter { !repo.isOn(it) } else repo.rawChannels
+        LiveBook.build(src, repo.liveCats, repo.liveOrder, if (view == "active") repo.hidden else emptySet(), repo.showAdult, repo.liveLangs,
             repo.liveIndex.info, repo.folders, repo.store.list("recent"))
     }
+    var selPop by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(repo.store.cacheRead("live_last_cat.txt")?.trim()?.takeIf { it.isNotEmpty() }) }
     val entry = book.find(sel) ?: LiveBook.start(book, sel)
     val chans = remember(entry?.id, book) { entry?.let { book.channelsOf(it.id) }.orEmpty() }
@@ -149,7 +153,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                             val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
                             if (d >= 0 && jump.length < 4) { jump += d; true } else false
                         },
-                        state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state = state, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
                             BrowseRow(repo, ch, playing = repo.nowPlaying == ch.key,
                                 modifier = if (ch.key == targetKey) Modifier.focusRequester(targetFr) else Modifier,
@@ -172,8 +176,25 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     menu?.let { ch ->
         val fav = repo.isFav(ch)
         ChoiceDialog(ch.name, listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
+            "Channel selector mode" to { menu = null; selPop = true },
             (if (ch.isAdult) "Remove from adult mode" else "Move to adult mode") to { menu = null; repo.toggleAdult(ch) },
             "Organize channels" to { menu = null; go(Screen.LiveOrganize) }), onClose = { menu = null })
+    }
+    if (selPop) {
+        val label = mapOf("active" to "Only active", "hidden" to "Only hidden", "all" to "All")
+        ChoiceDialog("Channel selector mode", listOf(
+            "Mode: " + (if (repo.selectorMode) "On" else "Off") to { repo.setSelector(!repo.selectorMode) },
+            "View: " + (label[repo.selectorView] ?: "Only active") to {
+                repo.selectorView = when (repo.selectorView) { "active" -> "hidden"; "hidden" -> "all"; else -> "active" }
+                if (repo.selectorView != "active") repo.selectorMode = true
+            },
+            "Done" to { selPop = false }), focusKey = "selector-pop", onClose = { selPop = false })
+    }
+    if (repo.selectorMode) {
+        Box(Modifier.fillMaxSize()) {
+            Label("Channel selector mode", Ts.CAPTION, Pal.OnFocusPill,
+                Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp).clip(RoundedCornerShape(50)).background(Pal.Accent).padding(horizontal = 12.dp, vertical = 4.dp))
+        }
     }
 }
 
@@ -181,7 +202,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
     Column(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(Radii.panel))
         .background(if (open) Pal.Surface.copy(alpha = 0.97f) else Pal.Surface.copy(alpha = 0.55f)).padding(vertical = 8.dp)) {
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(book.entries, key = { _, e -> e.id }) { _, e ->
                 var f by remember { mutableStateOf(false) }
                 val on = e.id == selId
@@ -213,7 +234,7 @@ private fun BrowseRow(repo: Repo, ch: Item, playing: Boolean, modifier: Modifier
     val name = remember(ch.name) { ChannelTitle.pretty(ch.name, false) }
     val progs = repo.epg.guide[ch.id]?.progs
     val now = Epg.now(progs, minute)?.title?.takeIf { it.isNotBlank() }
-    Row(modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(Radii.row))
+    Row(modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(Radii.row))
         .onFocusChanged { f = it.isFocused; if (it.isFocused) { onFocus(); Keys.focused = ch } }
         .onKeyEvent { e -> if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onMenu(); true } else false }
         .onPreviewKeyEvent { e ->
@@ -230,7 +251,7 @@ private fun BrowseRow(repo: Repo, ch: Item, playing: Boolean, modifier: Modifier
         Box(Modifier.widthIn(min = 34.dp), contentAlignment = Alignment.CenterEnd) {
             if (ch.num > 0) Label("${ch.num}", Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Dim)
         }
-        Box(Modifier.size(58.dp, 34.dp).clip(RoundedCornerShape(8.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp, 28.dp).clip(RoundedCornerShape(6.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
             if (ch.img.isNotEmpty()) Poster(ch.img, name, Modifier.fillMaxSize().padding(5.dp), ContentScale.Fit, initialsSize = 12)
             else Label(ChannelTitle.initials(name), Ts.CAPTION, Pal.PrimaryText)
         }

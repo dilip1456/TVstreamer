@@ -627,9 +627,9 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     var infoFocused by remember { mutableStateOf(false) }
     var hideHold by remember { mutableStateOf(false) }
     LaunchedEffect(layer, infoTick, infoFocused, hideHold) {
-        if (layer == LiveOverlay.Layer.INFO && PlayerHide.timeoutWhileFocused(hideHold, infoFocused)) {
+        if (!repo.selectorMode && layer == LiveOverlay.Layer.INFO && PlayerHide.timeoutWhileFocused(hideHold, infoFocused)) {
             delay(OverlayLook.INFO_MS)
-            if (layer == LiveOverlay.Layer.INFO && PlayerHide.timeoutWhileFocused(hideHold, infoFocused)) {
+            if (!repo.selectorMode && layer == LiveOverlay.Layer.INFO && PlayerHide.timeoutWhileFocused(hideHold, infoFocused)) {
                 layer = LiveOverlay.Layer.NONE
                 hideHold = false
             }
@@ -648,13 +648,17 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         }
     }
 
+    // Channel selector mode: the channel strip never goes away
+    LaunchedEffect(repo.selectorMode, layer, err, dialog) {
+        if (live && repo.selectorMode && layer == LiveOverlay.Layer.NONE && err.isEmpty() && dialog == null) layer = LiveOverlay.Layer.INFO
+    }
     // Move focus to the right place whenever the overlay changes.
     LaunchedEffect(controls, err, dialog, panel, layer, infoTick, idx) {
         delay(60)
         runCatching {
             when {
                 dialog != null || panel -> {}
-                live && layer == LiveOverlay.Layer.INFO && err.isEmpty() -> hideShowFr.requestFocus()
+                live && layer == LiveOverlay.Layer.INFO && err.isEmpty() -> if (repo.selectorMode) hideShowFr.requestFocus() else rootFr.requestFocus()
                 err.isNotEmpty() && !controls -> rootFr.requestFocus()   // the error is a quiet bar: keep zapping
                 controls -> if (focusSeekBar && canSeek) seekFr.requestFocus() else playFr.requestFocus()
                 else -> rootFr.requestFocus()
@@ -788,7 +792,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                         else -> null
                     } ?: return@onPreviewKeyEvent false
                     // Info-bar actions (Hide/Show, Channels, …) take a single OK; Left / Right move focus between them
-                    if (layer == LiveOverlay.Layer.INFO && err.isEmpty() &&
+                    if (repo.selectorMode && layer == LiveOverlay.Layer.INFO && err.isEmpty() &&
                         (pad == LiveOverlay.Pad.OK || pad == LiveOverlay.Pad.LEFT || pad == LiveOverlay.Pad.RIGHT)) {
                         return@onPreviewKeyEvent false
                     }
@@ -968,7 +972,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         ) {
             LiveInfoBar(repo, item, idx, list.size, isTv,
                 modifier = Modifier.onFocusChanged { infoFocused = it.hasFocus },
-                actions = {
+                actions = if (!repo.selectorMode) null else {{
                     // 1.68: one line of Netflix-style buttons, the vertical ⋮ last (no "More"); Hide / Show is the eye
                     val shown = repo.isOn(item)
                     OptionsBar(buildList {
@@ -994,6 +998,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                             } else {
                                 repo.toggleOn(item)
                                 toast(ctx, "Shown")
+                                if (repo.selectorMode) go(idx + 1)
                                 infoTick++
                             }
                         }, hideShowFr, active = !shown))
@@ -1001,7 +1006,9 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                         add(BarAction("guide", Ic.Guide, "Schedule", { layer = LiveOverlay.Layer.GUIDE }))
                         if (phone) add(BarAction("fs", if (landscape) Ic.FullscreenExit else Ic.Fullscreen, if (landscape) "Portrait" else "Fullscreen", { toggleLandscape() }))
                     }, onMore = { dialog = "menu" }, onOverflow = { barOverflow = it }, large = isTv || landscape)
-                })
+                }})
+        if (live && repo.selectorMode) Text("Channel selector mode", color = Pal.OnFocusPill, fontSize = Ts.CAPTION.sp,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp).clip(RoundedCornerShape(50)).background(Pal.Accent).padding(horizontal = 12.dp, vertical = 4.dp))
         }
         // Phone portrait: Back (and Fullscreen when the auto-hiding chrome is away) stay on screen.
         // Landscape and TV keep the existing chrome that can hide.
