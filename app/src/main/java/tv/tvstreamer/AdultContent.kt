@@ -10,6 +10,13 @@ package tv.tvstreamer
 object AdultContent {
     /** Keys of titles and channels the owner moved to adult mode (device wide, set by Repo). */
     @Volatile var marks: Set<String> = emptySet()
+    /** Titles the owner removed from Private mode: never private, whatever the portal or ratings say. */
+    @Volatile var off: Set<String> = emptySet()
+
+    /** What the normal lists hide: locked, flagged by the portal, or moved to adult mode (unless the owner removed it). */
+    fun hard(i: Item, catLocked: Boolean): Boolean = i.key !in off && (i.isAdult || catLocked)
+    /** What Private mode lists: the above, plus titles rated R / NC-17 / TV-MA and titles that sound adult. */
+    fun priv(i: Item, catLocked: Boolean): Boolean = hard(i, catLocked) || (i.key !in off && (Certs.adult(i) || suggestive(i.name)))
 
     private val CAT_WORDS = Regex("""\b(adult|adults|xxx|porn|erotic|erotica|sex|18\+|\+18)\b""", RegexOption.IGNORE_CASE)
     private val GENRE_WORDS = Regex("""\b(adult|xxx|porn|erotic|erotica|18\+)\b""", RegexOption.IGNORE_CASE)

@@ -1128,6 +1128,8 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
     var reload by remember { mutableIntStateOf(0) }
     var more by remember { mutableStateOf(false) }
     var detailPick by remember { mutableStateOf(false) }
+    var similar2 by remember { mutableStateOf<List<Item>?>(null) }
+    var similarBusy by remember { mutableStateOf(false) }
     LaunchedEffect(cur.key) { Keys.focused = cur }
     LaunchedEffect(cur.key, reload) {
         if (!cur.isSeries) return@LaunchedEffect
@@ -1375,12 +1377,28 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
                     add((if (repo.isFav(cur)) WatchLists.REMOVE else WatchLists.ADD) to { repo.toggleFav(cur); fav = repo.isFav(cur); more = false })
                     add(WatchLists.OTHER to { more = false; detailPick = true })
                 }
-                add((if (cur.key in AdultContent.marks) "Remove from adult mode" else if (repo.showAdult) "Remove from adult mode" else "Move to adult mode") to {
+                val inPrivate = repo.isPrivateTitle(cur)
+                add((if (inPrivate) "Remove from Private mode" else "Move to Private mode") to {
                     more = false; repo.toggleAdult(cur); AppChrome.goHome() })
+                if (repo.showAdult && Gemini.enabled && cur.kind == "vod") add((if (similarBusy) "Finding similar…" else "Find similar with AI") to {
+                    more = false; similarBusy = true
+                    scope.launch {
+                        val o = Ai.ask(repo, "Titles similar to \"${cur.name}\"")
+                        similar2 = (o as? AiOutcome.Suggest)?.items?.filter { it.key != cur.key }.orEmpty()
+                        similarBusy = false
+                    }
+                })
                 if (canResume) add("Remove from Continue Watching" to { repo.store.removeResume(cur.key); more = false })
             }) { more = false }
         }
         if (detailPick) WatchlistPicker(repo, cur) { detailPick = false; fav = repo.isFav(cur) }
+        similar2?.let { list ->
+            @Suppress("UNUSED_VARIABLE") val ver = repo.adultVer
+            if (list.isEmpty()) ChoiceDialog("No similar titles found in your library", listOf("OK" to { similar2 = null }), focusKey = "sim-none") { similar2 = null }
+            else ChoiceDialog("Similar titles. Pick one to add to Private mode", list.take(12).map { t ->
+                ((if (repo.isPrivateTitle(t)) "✓  " else "＋  ") + t.name) to { if (!repo.isPrivateTitle(t)) repo.toggleAdult(t); similar2 = list }
+            } + listOf("Done" to { similar2 = null }), focusKey = "sim-list") { similar2 = null }
+        }
     }
 }
 

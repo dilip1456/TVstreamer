@@ -25,3 +25,15 @@ class CertsTest {
         assertFalse(AdultContent.suggestive("Desirable Homes"))
     }
 }
+
+class PrivateCurationTest {
+    @org.junit.Test fun removedTitleLeavesPrivateAndComesBack() {
+        val i = Item("vod", "k1", "Dark Desire S02", "cmd", "c", -1, false)
+        AdultContent.off = emptySet(); AdultContent.marks = emptySet()
+        org.junit.Assert.assertTrue(AdultContent.priv(i, false))
+        AdultContent.off = setOf(i.key)
+        org.junit.Assert.assertFalse(AdultContent.priv(i, false))
+        org.junit.Assert.assertFalse(AdultContent.hard(i, false))
+        AdultContent.off = emptySet()
+    }
+}

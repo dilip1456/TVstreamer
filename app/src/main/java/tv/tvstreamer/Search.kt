@@ -74,7 +74,8 @@ data class SearchResult(val live: List<Item>, val movies: List<Group>, val serie
 /** Fewer matching cards than this in the saved catalog: ask the portal's search too (gently, see Repo.portalSearch). */
 const val FEW_SEARCH = 20
 
-private fun Repo.searchable(i: Item) = listOk(i.locked) && "vod:${i.cat}" !in hidden
+private fun Repo.searchable(i: Item): Boolean = "vod:${i.cat}" !in hidden &&
+    if (showAdult) (searchAll || isPrivateTitle(i)) else !AdultContent.hard(i, lib.catLocked(i))
 
 /** One saved title, prepared for search: its cleaned title folded once, its year and language. */
 class SearchEntry(val item: Item, val title: SearchIndex.Folded, val year: String, val lang: String) {
@@ -265,7 +266,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         withContext(Dispatchers.Default) { SearchSnapshot.of(repo.lib.everything()) }   // prepare the saved catalog for search
     }
     // Debounced search: saved titles at once, then (only if needed) the portal's search and a person lookup
-    LaunchedEffect(st.query, st.scope) {
+    LaunchedEffect(st.query, st.scope, repo.searchAll, repo.adultVer) {
         val q = st.query.trim()
         more = false
         if (q.length < 2) { result = null; busy = false; return@LaunchedEffect }
@@ -343,6 +344,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(Scope.entries.toList()) { s -> PillButton(s.label, { st.scope = s }, selected = st.scope == s, size = Ts.HEAD) }
+                                if (repo.showAdult) item { PillButton(if (repo.searchAll) "All titles" else "Private only", { repo.searchAll = !repo.searchAll }, selected = repo.searchAll, size = Ts.HEAD) }
                             }
                             PillButton(if (voice.listening) "■" else "🎤", { if (voice.listening) voice.stop() else voice.start() }, selected = voice.listening, size = Ts.HEAD)
                             if (Gemini.enabled) PillButton("✨ AI", askAi, size = Ts.HEAD)
@@ -364,6 +366,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Scope.entries.forEach { s -> PillButton(s.label, { st.scope = s }, selected = st.scope == s, size = Ts.HEAD) }
+                            if (repo.showAdult) PillButton(if (repo.searchAll) "All titles" else "Private only", { repo.searchAll = !repo.searchAll }, selected = repo.searchAll, size = Ts.HEAD)
                         }
                     }
                     if (heard.isNotEmpty() && voice.listening) Text("“$heard”", color = Pal.Text, fontSize = Ts.ROW.sp)

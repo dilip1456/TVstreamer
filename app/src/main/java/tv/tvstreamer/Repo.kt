@@ -32,7 +32,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     val seasons = Seasons(api, store.cacheDir("seasons"))
 
     // 1.72: lib.preload() moved to the end of the constructor (it started a background job that read fields not set yet)
-    init { AdultContent.marks = store.adultMarks; Tmdb.init(ctx, store.tmdbKey, store.omdbKey, profile); Gemini.useKey(store.geminiKey) }
+    init { AdultContent.marks = store.adultMarks; AdultContent.off = store.adultOff; Tmdb.init(ctx, store.tmdbKey, store.omdbKey, profile); Gemini.useKey(store.geminiKey) }
 
     var liveCats by mutableStateOf(emptyList<Cat>())
     var vodCats by mutableStateOf(emptyList<Cat>())
@@ -674,12 +674,24 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     var adultVer by androidx.compose.runtime.mutableIntStateOf(0)
 
     /** Moves a title or channel to adult mode (or back). Lists refresh on the next open. */
+    /** Show or hide a title in Private mode. Channels use the simple mark; titles keep an explicit "removed" list too. */
     fun toggleAdult(i: Item) {
         val m = store.adultMarks
+        if (i.kind == "vod") {
+            if (isPrivateTitle(i)) { store.adultOff = store.adultOff + i.key; store.adultMarks = m - i.key }
+            else { store.adultMarks = m + i.key; store.adultOff = store.adultOff - i.key }
+            adultVer++; runCatching { lib.indexKick() }
+            return
+        }
         store.adultMarks = if (i.key in m) m - i.key else m + i.key
         adultVer++
         runCatching { lib.indexKick() }
     }
+
+    /** Whether Private mode lists this title now. */
+    fun isPrivateTitle(i: Item): Boolean = AdultContent.priv(i, lib.catLocked(i))
+    /** Search in Private mode: only Private titles, or every title when the owner switches to "All titles" to find ones to add. */
+    var searchAll by mutableStateOf(false)
 
     private val searchCache = TtlCache<String, List<Item>>(40, 10 * 60_000)
 

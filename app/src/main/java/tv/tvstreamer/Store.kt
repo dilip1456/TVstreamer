@@ -23,6 +23,10 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     var adultMarks: Set<String>
         get() = (p.getString("adult_marks", "") ?: "").split("\n").filter { it.isNotEmpty() }.toSet()
         set(v) { p.edit().putString("adult_marks", v.joinToString("\n")).apply(); AdultContent.marks = v }
+    /** Titles the owner removed from Private mode (device wide). */
+    var adultOff: Set<String>
+        get() = (p.getString("adult_off", "") ?: "").split("\n").filter { it.isNotEmpty() }.toSet()
+        set(v) { p.edit().putString("adult_off", v.joinToString("\n")).apply(); AdultContent.off = v }
     private val appCtx: Context = ctx.applicationContext
 
     // Prefs + internal file (always writable) + external file (survives reinstall)

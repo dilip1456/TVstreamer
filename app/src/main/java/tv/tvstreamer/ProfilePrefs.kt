@@ -43,6 +43,6 @@ class ProfilePrefs(private val shared: SharedPreferences, private val own: Share
 
     companion object {
         /** Only the adult-mode marks are common: every other preference belongs to its profile. */
-        val SHARED_KEYS = setOf("adult_marks")
+        val SHARED_KEYS = setOf("adult_marks", "adult_off")
     }
 }
