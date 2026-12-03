@@ -127,9 +127,12 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
         }
     }
     pinStep?.let { (p, first) ->
-        PinDialog(if (first == null) "New PIN for ${p.name}" else "Repeat the PIN", "4 digits", { 0L }, { pinStep = null }) { pin ->
-            if (first == null) { pinStep = p to pin; true }
-            else if (first == pin) { ps.setPin(p.id, pin); pinStep = null; reload(); true } else { pinStep = p to null; true }
+        // key: the second step is a new dialog with empty digits (the old one kept its four digits and could not be typed into)
+        androidx.compose.runtime.key(first != null) {
+            PinDialog(if (first == null) "New PIN for ${p.name}" else "Repeat the PIN", if (first == null) "4 digits" else "Type the same 4 digits again", { 0L }, { pinStep = null }) { pin ->
+                if (first == null) { pinStep = p to pin; true }
+                else if (first == pin) { ps.setPin(p.id, pin); pinStep = null; reload(); true } else { pinStep = p to null; true }
+            }
         }
     }
     if (adding) ProfileEditDialog("New profile", "", ProfileColors.ALL[list.size % ProfileColors.ALL.size], "Create", { adding = false }) { n, c ->
