@@ -199,7 +199,8 @@ fun Modifier.focusCard(
     onMenu: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null,
     scale: Float = 1.06f,
-    shape: Shape = RoundedCornerShape(14.dp)
+    shape: Shape = RoundedCornerShape(14.dp),
+    onDoubleTap: (() -> Unit)? = null
 ): Modifier = composed {
     var f by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (f) scale else 1f, Motion.focusSpec(), label = "focusScale")
@@ -213,7 +214,7 @@ fun Modifier.focusCard(
         .onKeyEvent { e ->
             if (onMenu != null && e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onMenu(); true } else false
         }
-        .combinedClickable(onClick = onClick, onLongClick = onMenu)
+        .combinedClickable(onClick = onClick, onLongClick = onMenu, onDoubleClick = onDoubleTap)
 }
 
 /** The app's one focus look (1.99.7): a soft brand glow plus a crisp ring. [amount] 0 = none … 1 = focused. */

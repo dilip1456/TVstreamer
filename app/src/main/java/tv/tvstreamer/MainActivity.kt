@@ -86,6 +86,9 @@ class MainActivity : ComponentActivity() {
         if (ProfileGate.current == null && !ProfileGate.skipAuto) ps.get(ps.last)?.takeIf { !it.hasPin }?.let { ProfileGate.current = it.id }
         ProfileGate.current?.let { startProfile(it) }
         AppUi.phoneNav = !isLeanback(this)
+        AppUi.quickFav = { i ->
+            if (::repo.isInitialized) { repo.toggleFav(i); toast(this, repo.favMessage(i)) }
+        }
         // Phone / tablet: keep browsing in portrait. The player may switch to landscape; it restores portrait on exit.
         if (!isLeanback(this)) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if (savedInstanceState == null) handleIntent(intent)

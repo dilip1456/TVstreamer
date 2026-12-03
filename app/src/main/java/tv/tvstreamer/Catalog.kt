@@ -1031,7 +1031,8 @@ fun PosterCard(raw: Item, width: Dp, progress: Float?, modifier: Modifier, onCli
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(width)) {
         Box(modifier.fillMaxWidth().aspectRatio(2f / 3f).onFocusChanged { focused = it.hasFocus }
-            .focusCard(onClick, onMenu, onFocused, scale = if (tv) FocusPivot.CARD_SCALE else 1.06f)) {
+            .focusCard(onClick, onMenu, onFocused, scale = if (tv) FocusPivot.CARD_SCALE else 1.06f,
+                onDoubleTap = if (tv || raw.kind != "vod" || raw.isEpisode()) null else ({ AppUi.quickFav(raw) }))) {
             Poster(item.img, name, Modifier.fillMaxSize())
             val tag = when {
                 item.isSeries -> "SERIES"

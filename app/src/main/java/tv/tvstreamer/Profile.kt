@@ -60,6 +60,8 @@ object AppUi {
     var switchProfile: () -> Unit = {}
     /** Phone layout: floating bottom bar instead of the top tabs. */
     var phoneNav by mutableStateOf(false)
+    /** Phone double tap on a poster: adds it to the default watchlist (or removes it). Set by the activity. */
+    var quickFav: (Item) -> Unit = {}
     /** Bumped each time the search overlay closes, so the screen can put focus back where search was opened. */
     var searchClosed by mutableIntStateOf(0)
     /** Stop / Load in Background while channels or the catalog are fetched (1.99.8). */
