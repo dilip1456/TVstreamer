@@ -30,6 +30,8 @@ object Certs {
 
     fun known(key: String): Boolean = map.containsKey(key)
     fun count(): Int = map.size
+    /** The rating found for a title ("" when unknown). */
+    fun certOf(item: Item): String = if (Tmdb.applies(item)) map[Tmdb.cacheKey(item)].orEmpty() else ""
     fun adult(item: Item): Boolean = adultKeys.isNotEmpty() && Tmdb.applies(item) && Tmdb.cacheKey(item) in adultKeys
 
     fun save() {

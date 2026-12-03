@@ -159,7 +159,7 @@ class Library(private val repo: Repo) {
     private fun visible(i: Item, showAdult: Boolean): Boolean {
         val c = catOf(i.cat)
         return "vod:${i.cat}" !in repo.hidden && "title:${i.key}" !in repo.hidden &&
-            AdultContent.listOk(i.isAdult || c?.locked == true || Certs.adult(i), showAdult)
+            if (showAdult) (i.isAdult || c?.locked == true || Certs.adult(i)) else !(i.isAdult || c?.locked == true)
     }
 
     /** Language -> count for the tab's picker: titles in the local catalog, or categories before it has loaded. */
@@ -312,7 +312,7 @@ class Library(private val repo: Repo) {
                     delay(150)
                 }
                 Certs.save()
-                if (sinceBump >= 100) { Certs.publish(); poolMemo.clear(); version++; sinceBump = 0 }
+                if (sinceBump >= 50) { Certs.publish(); poolMemo.clear(); version++; sinceBump = 0 }
             }
         }
     }
@@ -678,6 +678,10 @@ class Library(private val repo: Repo) {
     fun everything(): List<Item> = if (hasData) all else repo.rows.values.flatten().distinctBy { it.key }
 
     // ---- Versions ----
+
+    /** A row's filter: a genre, or "cert:R" for an age rating (Private mode). */
+    fun matchesGenre(g: Group, genre: String): Boolean =
+        if (genre.startsWith("cert:")) Certs.certOf(g.best) == genre.removePrefix("cert:") else genre in genresOf(g.best)
 
     fun groupKey(i: Item): String = "${if (seriesItem(i)) "tv" else "mv"}|${Tags.norm(i.parsed.title)}"
 

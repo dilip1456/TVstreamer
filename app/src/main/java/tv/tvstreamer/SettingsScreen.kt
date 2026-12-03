@@ -302,7 +302,8 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 }
                 val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "?" } }
                 Text(stringResource(R.string.app_name) + " version $ver", color = Pal.Dim, fontSize = Ts.CAPTION.sp, modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 4.dp))
-                HiddenRowsPanel(repo, title = false)
+                val hiddenRows = HomeHide.entries(repo.hidden)
+                if (hiddenRows.isNotEmpty()) SettingRow("Hidden home rows", "${hiddenRows.size} hidden. Tap to show them again") { hiddenRows.forEach { repo.unhideRow(it) }; note = "Home rows are back" }
                 SettingRow(L.PORTAL_REPLIES) { learn = L.PORTAL_REPLIES to repo.api.debugLog() }
                 SettingRow(L.LINK_DIAG, "Last channels tried") { learn = L.LINK_DIAG to LinkDiag.report() }
                 SettingRow(L.CLEAR_INFO) { Tmdb.clearCache(); note = "Cleared" }

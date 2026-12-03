@@ -208,6 +208,12 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
         shelf("new", "${p}Newest releases", lib.sort(groups, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "", Sorts.YEAR)
         val genres = groups.flatMap { lib.genresOf(it.best) }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.filter { it.value >= 3 }.take(GENRE_ROWS).map { it.key }
+        // Private mode: a row per age rating (TV-MA, R, NC-17 ...) inside each language, filled in as ratings are found
+        if (repo.showAdult) {
+            val rated = groups.map { Certs.certOf(it.best) }.filter { Certs.isAdultCert(it) }.groupingBy { it }.eachCount()
+                .entries.sortedByDescending { it.value }.map { it.key }
+            for (c in rated) shelf("cert:$c", "${p}Rated $c", lib.sort(groups.filter { Certs.certOf(it.best) == c }, sort), "cert:$c", sort)
+        }
         for (g in genres) shelf("g:$g", "$p$g", lib.sort(groups.filter { g in lib.genresOf(it.best) }, sort), g, sort)
     }
     out
@@ -1552,7 +1558,7 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
         value = withContext(Dispatchers.Default) {
             val g = lib.cards(lib.pool(tab, setOf(lang)))
             // Stable order: new titles are appended, what is on screen stays put (see Paging)
-            Paging.stable(order[0], lib.sort(if (genre.isEmpty()) g else g.filter { genre in lib.genresOf(it.best) }, sort)) { it.key }
+            Paging.stable(order[0], lib.sort(if (genre.isEmpty()) g else g.filter { lib.matchesGenre(it, genre) }, sort)) { it.key }
                 .also { c -> order[0] = c.map { it.key } }
         }
     }
