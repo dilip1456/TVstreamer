@@ -550,7 +550,8 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         exo.stop()
         try {
             // Interruptible: zapping on cancels this channel's link requests instead of letting them run in the background
-            val (url, used) = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { repo.api.link(item, linkFrom) }
+            val (url, used) = (if (linkFrom == 0 && item.kind == "itv") LiveLinkCache.take(item.key) else null)
+                ?: kotlinx.coroutines.runInterruptible(Dispatchers.IO) { repo.api.link(item, linkFrom) }
             linkUsed = used
             // Remembered audio / subtitle choice (the show's own choice wins over the global one)
             seriesKey = withContext(Dispatchers.IO) {

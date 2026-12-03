@@ -316,12 +316,31 @@ private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
     }
     LaunchedEffect(ch.key) {
         onShown(false); exo.stop()
-        delay(900)
-        val url = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { repo.api.link(ch, 0).first } }.getOrNull()
+        delay(500)
+        val got = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { repo.api.link(ch, 0) } }.getOrNull()
+        val url = got?.first
+        if (got != null && !url.isNullOrEmpty()) LiveLinkCache.put(ch.key, got)
         if (!url.isNullOrEmpty()) { exo.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); exo.prepare(); exo.playWhenReady = true }
     }
     androidx.compose.ui.viewinterop.AndroidView(
         factory = { androidx.media3.ui.PlayerView(it).apply { useController = false; isFocusable = false; isFocusableInTouchMode = false; player = exo } },
         modifier = Modifier.fillMaxSize()
     )
+}
+
+
+/** The stream link the small preview already asked for, handed to the full-screen player so OK starts without a second wait. */
+object LiveLinkCache {
+    private const val TTL_MS = 45_000L
+    private class Entry(val link: Pair<String, Int>, val at: Long)
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+    fun put(key: String, link: Pair<String, Int>) {
+        if (map.size > 8) map.clear()
+        map[key] = Entry(link, System.currentTimeMillis())
+    }
+    /** Single use: a link that failed once must not come back. */
+    fun take(key: String): Pair<String, Int>? {
+        val e = map.remove(key) ?: return null
+        return e.link.takeIf { System.currentTimeMillis() - e.at < TTL_MS }
+    }
 }
