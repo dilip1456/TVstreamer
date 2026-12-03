@@ -107,6 +107,7 @@ object Tmdb {
 
     fun init(ctx: Context, tmdbKey: String, omdb: String, profile: String = ProfileIds.MAIN) {
         dir = File(ctx.filesDir, "meta").apply { mkdirs() }
+        Certs.init(File(ctx.filesDir, "certs.json"))
         // "Fix match" choices belong to a profile; the downloaded metadata itself is shared
         overridesFile = if (profile == ProfileIds.MAIN) File(dir, "overrides.json") else File(ctx.filesDir, "profiles/$profile").apply { mkdirs() }.let { File(it, "overrides.json") }
         overrides.clear()

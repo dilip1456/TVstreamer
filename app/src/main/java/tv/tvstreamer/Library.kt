@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -158,7 +159,7 @@ class Library(private val repo: Repo) {
     private fun visible(i: Item, showAdult: Boolean): Boolean {
         val c = catOf(i.cat)
         return "vod:${i.cat}" !in repo.hidden && "title:${i.key}" !in repo.hidden &&
-            AdultContent.listOk(i.isAdult || c?.locked == true, showAdult)
+            AdultContent.listOk(i.isAdult || c?.locked == true || Certs.adult(i), showAdult)
     }
 
     /** Language -> count for the tab's picker: titles in the local catalog, or categories before it has loaded. */
@@ -291,6 +292,31 @@ class Library(private val repo: Repo) {
      * time with a pause, the portal limiter, the session cap and [CatalogIndexer.DAY_PAGES] a day; pauses while a
      * video plays or a stream link is being made, and on Stop. Resumes from the saved per-category cursor.
      */
+    private var certJob: kotlinx.coroutines.Job? = null
+    /** Background: looks up the age rating (R, TV-MA ...) of every title on TMDB, a few per second, while nothing plays. Kept on the device. */
+    fun certKick() {
+        if (certJob?.isActive == true) return
+        certJob = scope.launch {
+            var sinceBump = 0
+            while (isActive && !stopped) {
+                if (Tmdb.key.isBlank() || repo.playing || all.isEmpty()) { delay(15_000); continue }
+                val todo = all.asSequence().filter { Tmdb.applies(it) }.distinctBy { Tmdb.cacheKey(it) }
+                    .filter { !Certs.known(Tmdb.cacheKey(it)) }.take(30).toList()
+                if (todo.isEmpty()) {
+                    if (sinceBump > 0) { Certs.save(); Certs.publish(); poolMemo.clear(); version++; sinceBump = 0 }
+                    delay(600_000); continue
+                }
+                for (t in todo) {
+                    if (repo.playing || stopped) break
+                    Certs.lookup(t); sinceBump++
+                    delay(150)
+                }
+                Certs.save()
+                if (sinceBump >= 100) { Certs.publish(); poolMemo.clear(); version++; sinceBump = 0 }
+            }
+        }
+    }
+
     fun indexKick() {
         if (stopped || repo.store.portal.isBlank() || indexJob?.isActive == true) return
         indexJob = scope.launch {
@@ -632,7 +658,7 @@ class Library(private val repo: Repo) {
     /** Everything for the tab: not hidden / locked, language-filtered per title, classified per title (movie vs series), unique. */
     fun pool(tab: String, langs: Set<String>?): List<Item> {
         val showAdult = repo.showAdult
-        val k = CatalogIndexes.poolKey(tab, langs) + "|" + showAdult + "|" + repo.hidden.size + "|" + repo.mode()
+        val k = CatalogIndexes.poolKey(tab, langs) + "|" + showAdult + "|" + repo.hidden.size + "|" + repo.mode() + "|" + Certs.version
         poolMemo[k]?.let { return it }
         val keys = when {
             langs.isNullOrEmpty() -> indexes.pools["$tab|*"]
