@@ -222,6 +222,20 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
 /** Sentinel for the Home menu's "Manage Watchlists…" (WatchlistPicker without a title). */
 private val WATCHLIST_MANAGER = Item("vod", "__watchlists__", "", "", "", 0, false)
 
+/** Language and sort stay in reach while the list is scrolled (pinned under the top bar), and Back scrolls to the top first. */
+@Composable
+fun PinnedOptions(visible: Boolean, top: androidx.compose.ui.unit.Dp, items: List<Pair<String, () -> Unit>>) {
+    androidx.compose.animation.AnimatedVisibility(visible && items.isNotEmpty(),
+        modifier = Modifier.zIndex(6f),
+        enter = androidx.compose.animation.fadeIn(tween(120)) + androidx.compose.animation.slideInVertically(tween(120)) { -it / 2 },
+        exit = androidx.compose.animation.fadeOut(tween(100))) {
+        Row(Modifier.fillMaxWidth().background(Pal.Bg.copy(alpha = 0.94f)).padding(top = top).padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items.forEach { (label, act) -> PillButton(label, act, size = Ts.HEAD) }
+        }
+    }
+}
+
 /** Home / Movies / Series: hero banner, Continue watching, My List, then language rows (Movies / Series) or category rows. */
 @Composable
 fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit, play: (List<Item>, Int) -> Unit, tick: Int) {
@@ -487,6 +501,13 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     }) {
         // Soft cinematic wash at the top (static gradient, no blur — cheap on Fire TV). Not a second copy of the hero art.
         CinematicWash()
+        PinnedOptions(tabbed && !langs.isNullOrEmpty() && state.firstVisibleItemIndex > 0, Layout.floatTop(isTv && !AppUi.phoneNav),
+            listOf((langs?.sorted()?.joinToString(", ") ?: "Languages") to { go(Screen.Languages(mode, Screen.Home)) },
+                ("Sort: " + Sorts.label(sort)) to { sortMenu = true }))
+        androidx.activity.compose.BackHandler(enabled = !Popups.any && state.firstVisibleItemIndex > 0) {
+            scope.launch { runCatching { state.animateScrollToItem(0) } }
+            if (isTv) AppChrome.requestTop()
+        }
         Column(Modifier.fillMaxSize()) {
             if (AppUi.phoneNav) Spacer(Modifier.height(Layout.floatTop(false)))
         LazyColumn(state = state, modifier = Modifier.fillMaxWidth().weight(1f),
@@ -1474,7 +1495,13 @@ fun GridScreen(repo: Repo, cat: Cat, open: (Item) -> Unit, play: (List<Item>, In
         ListFocus.pending = null
     }
 
+    val backScope = rememberCoroutineScope()
+    androidx.activity.compose.BackHandler(enabled = !Popups.any && state.firstVisibleItemIndex > 0) {
+        backScope.launch { runCatching { state.animateScrollToItem(0) } }
+        if (isTv) runCatching { firstFr.requestFocus() }
+    }
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
+        PinnedOptions(state.firstVisibleItemIndex > 0, if (isTv) 0.dp else 0.dp, listOf(("Sort: " + Sorts.label(sort)) to { sortMenu = true }))
         LazyVerticalGrid(
             columns = GridCells.Adaptive(posterW),
             state = state,
@@ -1603,7 +1630,13 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
     }
     val firstFr = remember { FocusRequester() }
     LaunchedEffect(cards.isNotEmpty()) { if (isTv && cards.isNotEmpty() && repo.lastFocus[screenKey] == null) { delay(100); runCatching { firstFr.requestFocus() } } }
+    val backScope = rememberCoroutineScope()
+    androidx.activity.compose.BackHandler(enabled = !Popups.any && state.firstVisibleItemIndex > 0) {
+        backScope.launch { runCatching { state.animateScrollToItem(0) } }
+        if (isTv) runCatching { firstFr.requestFocus() }
+    }
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
+        PinnedOptions(state.firstVisibleItemIndex > 0, 0.dp, listOf(lang to {}, ("Sort: " + Sorts.label(sort)) to { sortMenu = true }))
         LazyVerticalGrid(columns = GridCells.Adaptive(posterW), state = state,
             contentPadding = PaddingValues(horizontal = hPad, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(if (isTv) 16.dp else 10.dp),
