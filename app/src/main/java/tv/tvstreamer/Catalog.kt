@@ -234,6 +234,33 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
 /** Sentinel for the Home menu's "Manage Watchlists…" (WatchlistPicker without a title). */
 private val WATCHLIST_MANAGER = Item("vod", "__watchlists__", "", "", "", 0, false)
 
+/**
+ * Home: what is on right now on the favourite (then recent) channels, as text only (channels have no artwork).
+ * One line each: channel, programme, time left. Tap plays the channel. Shows nothing until the guide has arrived.
+ */
+@Composable
+private fun OnNowStrip(repo: Repo, chans: List<Item>, hPad: androidx.compose.ui.unit.Dp, onPlay: (Int) -> Unit) {
+    val minute = rememberMinute()
+    LaunchedEffect(chans.map { it.id }) { repo.epg.want(chans.map { it.id }.filter { it.isNotBlank() }) }
+    val rows = chans.mapIndexedNotNull { i, c ->
+        val now = Epg.now(repo.epg.guide[c.id]?.progs, minute)?.takeIf { it.title.isNotBlank() } ?: return@mapIndexedNotNull null
+        Triple(i, c, now)
+    }
+    if (rows.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = hPad, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("On now", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
+        rows.forEach { (i, c, now) ->
+            val left = ((now.stop - minute) / 60_000L).coerceAtLeast(0)
+            Row(Modifier.fillMaxWidth().focusCard({ onPlay(i) }, scale = 1.02f, shape = RoundedCornerShape(10.dp)).background(Pal.Surface.copy(alpha = 0.55f))
+                .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(ChannelTitle.pretty(c.name, false), color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                Text(now.title, color = Pal.Text2, fontSize = Ts.ROW.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(if (left >= 60) "${left / 60} h ${left % 60} min left" else "$left min left", color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
 /** Language and sort stay in reach while the list is scrolled (pinned under the top bar), and Back scrolls to the top first. */
 @Composable
 fun PinnedOptions(visible: Boolean, top: androidx.compose.ui.unit.Dp, items: List<Pair<String, () -> Unit>>) {
@@ -365,16 +392,17 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         val userRows = repo.userLists.mapNotNull { l ->
             l.items.filter { repo.shown(it) && lib.wantItem(it, mode) }.takeIf { it.isNotEmpty() }?.let { Shelf("wl:${l.id}", l.name, it, "vod") }
         }
-        val favCh = if (mode == "home") repo.favs.filter { repo.shown(it) && it.kind == "itv" } else emptyList()
+        // Home: live channels are a text strip (channel, what is on, time left), not a row of logo cards
+        val onNowCh = if (mode == "home") (repo.favs.filter { repo.shown(it) && it.kind == "itv" } +
+            repo.store.list("recent").filter { repo.shown(it) }).distinctBy { it.key }.take(6) else emptyList()
         val skip = setOf("fav", "favc")
         val headIds = setOf("cont", "ai", "recent")
         buildList {
             coreShelves.filter { it.key == "cont" }.forEach { add(it) }
+            if (onNowCh.isNotEmpty()) add(Shelf("onnow", "On now", onNowCh, "itv"))
             if (favVod.isNotEmpty()) add(Shelf("fav", repo.myListName, favVod, "vod"))
             addAll(userRows)
             aiShelf?.let { add(it) }
-            if (favCh.isNotEmpty()) add(Shelf("favc", "Favorite channels", favCh, "itv"))
-            coreShelves.filter { it.key == "recent" }.forEach { add(it) }
             addAll(coreShelves.filter { it.key !in skip && it.key !in headIds })
         }
     }
@@ -619,6 +647,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 }
             }
             items(shelvesShown, key = { it.key }) { shelf ->
+                if (shelf.key == "onnow") { OnNowStrip(repo, shelf.items, hPad) { i -> play(shelf.items, i) }; return@items }
                 // Lazy: a category's items are requested only when its row is composed (scrolled into view)
                 if (shelf.cat != null && shelf.loading) LaunchedEffect(shelf.key) { repo.loadRow(shelf.cat) }
                 ShelfRow(repo, screenKey, shelf, isTv, hPad,

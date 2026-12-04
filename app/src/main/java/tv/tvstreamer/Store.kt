@@ -390,6 +390,11 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     }
 
     /** Chosen sort order per place (tab / grid). */
+    /** Live list preview plays with sound (turn off to keep it silent while browsing). */
+    var previewSound: Boolean
+        get() = p.getBoolean("preview_sound", true)
+        set(v) { p.edit().putBoolean("preview_sound", v).apply() }
+
     /**
      * Cutoff for the "New since your last visit" row of a tab. It moves forward only after the app was away for
      * [AWAY_MS], so reopening the app a minute later does not make the row vanish. First use looks back two days.

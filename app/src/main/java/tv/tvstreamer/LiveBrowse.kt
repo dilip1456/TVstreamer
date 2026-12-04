@@ -286,11 +286,11 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
             MiniVideo(repo, ch) { shown = it }
         }
         Label(ChannelTitle.pretty(ch.name, false), Ts.ROW, Pal.Text)
-        Label("NOW", Ts.CAPTION, Pal.Dim)
+        Label(if (now != null) "NOW  ${hhmm(now.start)} to ${hhmm(now.stop)}" else "NOW", Ts.CAPTION, Pal.Dim)
         Label(now?.title?.takeIf { it.isNotBlank() } ?: "No guide info", Ts.ROW, Pal.Text, maxLines = 2)
         if (now != null) ProgressLine(now.progress(minute), Modifier.fillMaxWidth())
         if (next != null && next.title.isNotBlank()) {
-            Label("NEXT", Ts.CAPTION, Pal.Dim)
+            Label("NEXT  ${hhmm(next.start)} to ${hhmm(next.stop)}", Ts.CAPTION, Pal.Dim)
             Label(next.title, Ts.SECONDARY, Pal.Text, maxLines = 2)
         }
         val d = now?.desc.orEmpty()
@@ -299,7 +299,7 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
 }
 
 
-/** Small live picture of the focused channel (muted). Starts after the focus rests for a moment; one player, reused while browsing. */
+/** Small live picture of the focused channel (with sound unless turned off in Settings). Starts after the focus rests for a moment; one player, reused while browsing. */
 @Composable
 private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -307,7 +307,7 @@ private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
     val exo = remember {
         androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)))
-            .build().apply { volume = 0f }
+            .build().apply { volume = if (repo.store.previewSound) 1f else 0f }
     }
     DisposableEffect(exo) {
         val l = object : androidx.media3.common.Player.Listener {

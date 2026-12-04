@@ -150,6 +150,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     var osp by remember { mutableStateOf("") }
     var sdk by remember { mutableStateOf("") }
     var autoNext by remember { mutableStateOf(s.autoNext) }
+    var previewSound by remember { mutableStateOf(s.previewSound) }
     var phoneStartLand by remember { mutableStateOf(s.phoneStartLandscape) }
     var updateMode by remember { mutableStateOf(s.updateMode) }
     var subSize by remember { mutableStateOf(s.subSize) }
@@ -241,6 +242,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
             SettingsNav.Sec.PLAYBACK -> {
                 SettingRow("Channel info", "${s.infoSecs} s") { infoPop = true }
                 SettingRow(L.AUTOPLAY, if (autoNext) "On" else "Off", first) { autoNext = !autoNext; s.autoNext = autoNext }
+                SettingRow("Live list preview sound", if (previewSound) "On" else "Off") { previewSound = !previewSound; s.previewSound = previewSound }
                 SettingRow(L.PICTURE, L.aspectLabel(aspect)) { aspect = L.nextAspect(aspect); s.aspect = aspect }
                 if (AppUi.phoneNav) SettingRow(L.PHONE_ORIENTATION, if (phoneStartLand) "Landscape" else "Portrait") {
                     phoneStartLand = !phoneStartLand; s.phoneStartLandscape = phoneStartLand
