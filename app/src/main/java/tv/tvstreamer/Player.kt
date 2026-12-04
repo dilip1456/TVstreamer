@@ -644,10 +644,13 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         }
     }
     var infoFocused by remember { mutableStateOf(false) }
+    // OK on a live channel opens the info bar with more: group, programme description, what is on next
+    var infoMore by remember { mutableStateOf(false) }
+    LaunchedEffect(layer, idx) { if (layer == LiveOverlay.Layer.NONE) infoMore = false }
     var hideHold by remember { mutableStateOf(false) }
-    LaunchedEffect(layer, infoTick, infoFocused, hideHold) {
+    LaunchedEffect(layer, infoTick, infoFocused, hideHold, infoMore) {
         if (!repo.selectorMode && layer == LiveOverlay.Layer.INFO && PlayerHide.timeoutWhileFocused(hideHold, infoFocused)) {
-            delay(repo.store.infoSecs * 1000L)
+            delay(if (infoMore) maxOf(repo.store.infoSecs * 1000L, 8000L) else repo.store.infoSecs * 1000L)
             if (!repo.selectorMode && layer == LiveOverlay.Layer.INFO && PlayerHide.timeoutWhileFocused(hideHold, infoFocused)) {
                 layer = LiveOverlay.Layer.NONE
                 hideHold = false
@@ -819,6 +822,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     }
                     val (nl, fx) = LiveOverlay.press(layer, pad, hasError = err.isNotEmpty(), channels = list.size)
                     layer = nl
+                    infoMore = pad == LiveOverlay.Pad.OK && err.isEmpty() && nl == LiveOverlay.Layer.INFO
                     when (fx) {
                         is LiveOverlay.Effect.Zap -> go(idx + fx.step)
                         LiveOverlay.Effect.Retry -> { autoRetries = 0; linkFrom = 0; attempt++ }
@@ -991,7 +995,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             exit = androidx.compose.animation.fadeOut(Motion.spec()),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            LiveInfoBar(repo, item, idx, list.size, isTv,
+            LiveInfoBar(repo, item, idx, list.size, isTv, more = infoMore,
                 modifier = Modifier.onFocusChanged { infoFocused = it.hasFocus },
                 actions = if (!repo.selectorMode) null else {{
                     // 1.68: one line of Netflix-style buttons, the vertical ⋮ last (no "More"); Hide / Show is the eye

@@ -418,7 +418,7 @@ fun GuidePanel(repo: Repo, ch: Item, onClose: () -> Unit) {
  * no box over the picture. Hide / Show and the other actions are focusable (a single OK activates them); Up / Down still zap.
  */
 @Composable
-fun LiveInfoBar(repo: Repo, ch: Item, pos: Int, count: Int, isTv: Boolean, modifier: Modifier = Modifier, actions: (@Composable () -> Unit)? = null) {
+fun LiveInfoBar(repo: Repo, ch: Item, pos: Int, count: Int, isTv: Boolean, modifier: Modifier = Modifier, more: Boolean = false, actions: (@Composable () -> Unit)? = null) {
     LaunchedEffect(ch.id) { repo.epg.wantFirst(ch.id) }
     val t = rememberMinute()
     val entry = repo.epg.guide[ch.id]
@@ -452,6 +452,17 @@ fun LiveInfoBar(repo: Repo, ch: Item, pos: Int, count: Int, isTv: Boolean, modif
             Text(hhmm(now.start), color = Pal.Dim, fontSize = Ts.CAPTION.sp)
             ProgressLine(now.progress(t), Modifier.weight(1f))
             Text(hhmm(now.stop), color = Pal.Dim, fontSize = Ts.CAPTION.sp)
+        }
+        // OK on the remote: more about the channel (group, what the programme is about, what is on next)
+        if (more) {
+            val group = repo.liveCats.firstOrNull { it.id == ch.cat }?.title.orEmpty()
+            if (group.isNotBlank()) Text(group, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val about = now?.desc.orEmpty().trim()
+            if (about.isNotEmpty()) Text(about, color = Color.White.copy(alpha = 0.85f), fontSize = Ts.SECONDARY.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Epg.upcoming(entry?.progs, t).filter { it !== now }.take(3).forEach {
+                Text("${hhmm(it.start)}  ${it.title}", color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (about.isEmpty() && now == null) Text("No guide details for this channel", color = Pal.Dim, fontSize = Ts.CAPTION.sp)
         }
         // 1.68: the options always sit on one line at the bottom (extra ones go under the ⋮ button, see OptionsBar)
         if (actions != null) Box(Modifier.fillMaxWidth().padding(top = 4.dp)) { actions() }
