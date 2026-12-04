@@ -547,9 +547,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     }) {
         // Soft cinematic wash at the top (static gradient, no blur — cheap on Fire TV). Not a second copy of the hero art.
         CinematicWash()
-        PinnedOptions(tabbed && !langs.isNullOrEmpty() && state.firstVisibleItemIndex > 0, Layout.floatTop(isTv && !AppUi.phoneNav),
-            listOf((langs?.sorted()?.joinToString(", ") ?: "Languages") to { go(Screen.Languages(mode, Screen.Home)) },
-                ("Sort: " + Sorts.label(sort)) to { sortMenu = true }))
         androidx.activity.compose.BackHandler(enabled = !Popups.any && state.firstVisibleItemIndex > 0) {
             scope.launch { runCatching { state.animateScrollToItem(0) } }
             if (isTv) AppChrome.requestTop()
@@ -1536,7 +1533,6 @@ fun GridScreen(repo: Repo, cat: Cat, open: (Item) -> Unit, play: (List<Item>, In
         if (isTv) runCatching { firstFr.requestFocus() }
     }
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
-        PinnedOptions(state.firstVisibleItemIndex > 0, if (isTv) 0.dp else 0.dp, listOf(("Sort: " + Sorts.label(sort)) to { sortMenu = true }))
         LazyVerticalGrid(
             columns = GridCells.Adaptive(posterW),
             state = state,
@@ -1664,7 +1660,6 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
         if (isTv) runCatching { firstFr.requestFocus() }
     }
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
-        PinnedOptions(state.firstVisibleItemIndex > 0, 0.dp, listOf(lang to {}, ("Sort: " + Sorts.label(sort)) to { sortMenu = true }))
         LazyVerticalGrid(columns = GridCells.Adaptive(posterW), state = state,
             contentPadding = PaddingValues(horizontal = hPad, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(if (isTv) 16.dp else 10.dp),
