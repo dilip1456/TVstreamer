@@ -457,6 +457,11 @@ fun App(repo: Repo) {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 NoticeHost(Modifier.align(Alignment.BottomCenter))
+                // Phone Live list: say when Channel selector mode is on (TV draws its own badge)
+                if (repo.selectorMode && AppUi.phoneNav && screen is Screen.Live) {
+                    Label("Channel selector mode", Ts.CAPTION, Pal.OnFocusPill, Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp).zIndex(15f)
+                        .clip(RoundedCornerShape(50)).background(Pal.Accent).padding(horizontal = 12.dp, vertical = 4.dp))
+                }
             Box(Modifier.fillMaxSize().padding(bottom = barSpace)) {
                 // Screens cross-fade (~180 ms); the player cuts in AND out directly (1.68): a fading-out player kept its
                 // key handling and focus requests alive for a moment, so the list behind lost its restored focus and a

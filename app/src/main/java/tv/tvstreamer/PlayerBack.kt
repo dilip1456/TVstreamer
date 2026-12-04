@@ -28,9 +28,10 @@ object PlayerBack {
         upNext: Boolean = false,
     ): Boolean = controls || dialog || panel || info || upNext
 
-    fun press(now: Long, overlay: Boolean, armedAt: Long, repeat: Boolean = false): Result {
+    fun press(now: Long, overlay: Boolean, armedAt: Long, repeat: Boolean = false, confirmExit: Boolean = true): Result {
         if (repeat) return Result(Action.IGNORE, armedAt)
         if (overlay) return Result(Action.HIDE_OVERLAY, 0L)
+        if (!confirmExit) return Result(Action.EXIT, 0L)   // one Back leaves (no "press again" step)
         if (armedAt > 0L) {
             val dt = now - armedAt
             if (dt < MIN_SECOND_MS) return Result(Action.IGNORE, armedAt)
