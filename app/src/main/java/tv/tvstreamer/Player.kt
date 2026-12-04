@@ -709,7 +709,9 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             info = live && layer != LiveOverlay.Layer.NONE,
             upNext = showUpNext,
         )
-        val r = PlayerBack.press(android.os.SystemClock.elapsedRealtime(), overlay, exitArmedAt, repeat)
+        // Live TV: one Back goes straight to the channel list (the info bar is not a dialog to dismiss first)
+        val r = if (live && dialog == null && !panel && !repeat) PlayerBack.Result(PlayerBack.Action.EXIT, 0L)
+                else PlayerBack.press(android.os.SystemClock.elapsedRealtime(), overlay, exitArmedAt, repeat)
         exitArmedAt = r.armedAt
         when (r.action) {
             PlayerBack.Action.HIDE_OVERLAY -> {
