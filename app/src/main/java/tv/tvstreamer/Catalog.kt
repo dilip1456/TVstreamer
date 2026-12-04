@@ -676,7 +676,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                         }
                         repo.store.removeResume(item.key); menu = null; contVer++
                     })
-                    if (item.kind == "itv") add("Hide Channel" to {
+                    if (item.kind == "itv" && repo.selectorMode) add("Hide Channel" to {
                         val keys = shelf.items.distinctBy { it.key }.take(ROW_LIMIT).map { it.key }
                         FocusStay.afterRemove(keys, item.key)?.let { n ->
                             repo.focusItem(screenKey, "${shelf.key}|$n"); ListFocus.pending = shelf.key to n

@@ -222,7 +222,9 @@ fun ChannelContextMenu(repo: Repo, ch: Item, on: Boolean, onShowHide: () -> Unit
         NameDialog("Rename channel", ChannelTitle.pretty(named.name), "Save name", { repo.renameChannel(ch, it); onClose() }) { page = "main" }
         return
     }
+    // Hide / Show and Select only exist in Channel selector mode, so the everyday menu stays short
     val labels = ItemContext.channelItems(on, repo.isFav(ch), repo.isRenamed(ch), inGroup = onCollapseGroup != null)
+        .filter { repo.selectorMode || (it != ItemContext.SHOW && it != ItemContext.HIDE && it != ItemContext.SELECT) }
     ChoiceDialog(ChannelTitle.pretty(named.name), listOf(AppChrome.GO_HOME to { onClose(); AppChrome.goHome() }) + labels.map { label ->
         label to {
             when (label) {

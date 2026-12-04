@@ -635,7 +635,8 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
             AppChrome.GO_HOME to { popup = null; AppChrome.goHome() },
             "Expand All" to { expandAll(); popup = null },
             "Collapse All" to { collapseAll(); popup = null },
-            "Catalog Selector" to { popup = null; go(Screen.Categories) }
+            "Catalog Selector" to { popup = null; go(Screen.Categories) },
+            "Channel selector mode: " + (if (repo.selectorMode) "On" else "Off") to { repo.setSelector(!repo.selectorMode); popup = null }
         ) + viewOpts { popup = null } + listOf("Exit ${ctx.getString(R.string.app_name)}" to { popup = null; exitApp(ctx) }), focusKey = "more", onClose = { popup = null })
     }
     menuCh?.let { ch ->
@@ -833,10 +834,10 @@ private fun ChannelRow(repo: Repo, ch: Item, on: Boolean, browseAll: Boolean, pl
                 Label("Playing", Ts.CAPTION, Color.White)
             }
         }
-        HideShowChip(shown = on, tv = tv, onClick = onSetShown)
+        if (repo.selectorMode) HideShowChip(shown = on, tv = tv, onClick = onSetShown)
     }
     }
-    if (tv) {
+    if (tv || !repo.selectorMode) {
         row()
         return
     }
