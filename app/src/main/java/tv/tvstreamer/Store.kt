@@ -382,8 +382,15 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         get() = p.getString("catalog_folded", "").orEmpty()
         set(v) { p.edit().putString("catalog_folded", v).apply() }
 
-    fun langs(tab: String): Set<String>? =
-        if (!p.contains("langs_$tab")) null else p.getStringSet("langs_$tab", emptySet())?.toSet()
+    /**
+     * The languages picked for a tab. Private has no picker of its own: until it has its own choice it uses the
+     * ones picked in Main (without any, Private showed no movies or shows at all).
+     */
+    fun langs(tab: String): Set<String>? = when {
+        p.contains("langs_$tab") -> p.getStringSet("langs_$tab", emptySet())?.toSet()
+        profile == ProfileIds.ADULT && common.contains("langs_$tab") -> common.getStringSet("langs_$tab", emptySet())?.toSet()
+        else -> null
+    }
 
     fun saveLangs(tab: String, v: Set<String>?) {
         if (v == null) p.edit().remove("langs_$tab").apply() else p.edit().putStringSet("langs_$tab", v.toSet()).apply()
