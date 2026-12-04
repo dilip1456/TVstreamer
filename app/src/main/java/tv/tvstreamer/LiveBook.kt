@@ -20,6 +20,10 @@ object LiveBook {
 
     fun folderId(name: String) = "fav:$name"
     fun catId(id: String) = "cat:$id"
+    fun typeId(t: String) = "type:$t"
+    /** Real categories, in the order they are listed on the left. */
+    val TYPE_ORDER = listOf(LiveKind.NEWS, LiveKind.SPORTS, LiveKind.ENT, LiveKind.MOVIES, LiveKind.KIDS, LiveKind.MUSIC,
+        LiveKind.DOCS, LiveKind.RELIGIOUS, LiveKind.REGIONAL, LiveKind.OTHER, LiveKind.ADULT)
 
     fun build(
         channels: List<Item>, cats: List<Cat>, catOrder: List<String>, hidden: Set<String>, showAdult: Boolean,
@@ -27,23 +31,26 @@ object LiveBook {
     ): Book {
         val visible = LiveModel.visibleCats(cats, catOrder, hidden)
         val catIds = visible.mapTo(HashSet()) { it.id }
+        val titles = cats.associate { it.id to it.title }
         val ok = { c: Item -> c.kind == "itv" && AdultContent.listOk(c.isAdult, showAdult) && "ch:${c.key}" !in hidden && LiveModes.langOk(c, langs, info) }
         val map = LinkedHashMap<String, List<Item>>()
         val entries = ArrayList<Entry>()
-        for (n in folders.names) {
-            val l = folders.channelItems(n).filter(ok).distinctBy { it.key }
-            if (l.isEmpty()) continue
-            val id = folderId(n); map[id] = l; entries += Entry(id, n, Kind.FOLDER, l.size)
-        }
+        // One Favourites entry (all the user's channel folders together), then Recent, then the real types
+        val favs = folders.names.flatMap { folders.channelItems(it) }.filter(ok).distinctBy { it.key }
+        if (favs.isNotEmpty()) { val id = folderId("Favourites"); map[id] = favs; entries += Entry(id, "Favourites", Kind.FOLDER, favs.size) }
         val rec = recent.filter { it.kind == "itv" && ok(it) }.distinctBy { it.key }
         if (rec.isNotEmpty()) { map[RECENT] = rec; entries += Entry(RECENT, "Recent", Kind.RECENT, rec.size) }
-        val by = HashMap<String, MutableList<Item>>()
-        for (c in channels) if (c.cat in catIds && ok(c)) by.getOrPut(c.cat) { ArrayList() } += c
-        for (c in visible) {
-            val l = by[c.id]?.distinctBy { it.key } ?: continue
-            val id = catId(c.id)
-            map[id] = l.sortedWith(compareBy<Item> { if (it.num < 0) Int.MAX_VALUE else it.num }.thenBy { it.name.lowercase() })
-            entries += Entry(id, c.title, Kind.CATEGORY, l.size)
+        val byType = HashMap<String, MutableList<Item>>()
+        for (c in channels) if (c.cat in catIds && ok(c)) {
+            val t = LiveModes.groups(c, titles[c.cat].orEmpty(), info).first
+            byType.getOrPut(t) { ArrayList() } += c
+        }
+        val order = TYPE_ORDER + byType.keys.filter { it !in TYPE_ORDER }.sorted()
+        for (t in order) {
+            val l = byType[t]?.distinctBy { it.key } ?: continue
+            val id = typeId(t)
+            map[id] = l.sortedBy { it.name.lowercase() }
+            entries += Entry(id, t, Kind.CATEGORY, l.size)
         }
         return Book(entries, map)
     }

@@ -93,13 +93,11 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         if (menu == null && chans.isNotEmpty() && !listHasFocus && !railHasFocus && !top) { delay(80); if (!listHasFocus && !railHasFocus && !top) focusTarget() }
     }
 
-    // Guide only for the rows on screen, a few ahead
-    LaunchedEffect(entry?.id, chans.size) {
-        snapshotFlow { state.layoutInfo.visibleItemsInfo.map { it.index } }.collect { vis ->
-            if (vis.isEmpty() || chans.isEmpty()) return@collect
-            val ids = Epg.ahead(vis, chans.size).mapNotNull { chans.getOrNull(it)?.id }.filter { it.isNotBlank() }
-            if (ids.isNotEmpty()) repo.epg.want(ids)
-        }
+    // Guide data only for the channel the cursor rests on (shown on the right); nothing plays until it is clicked
+    LaunchedEffect(focused?.key) {
+        val id = focused?.id?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        delay(150)
+        repo.epg.want(listOf(id))
     }
 
     // Typing a channel number jumps to it
@@ -156,9 +154,9 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                             val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
                             if (d >= 0 && jump.length < 4) { jump += d; true } else false
                         },
-                        state = state, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        state = state, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
-                            BrowseRow(repo, ch, playing = repo.nowPlaying == ch.key,
+                            BrowseRow(ch, playing = repo.nowPlaying == ch.key,
                                 modifier = if (ch.key == targetKey) Modifier.focusRequester(targetFr) else Modifier,
                                 onFocus = { focused = ch; focusKey = ch.key; lastIdx = i }, onOk = { playAt(ch) }, onMenu = { menu = ch })
                         }
@@ -214,13 +212,13 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                     .onFocusChanged { f = it.isFocused }
                     .background(if (f) Pal.FocusBg else if (on) Pal.Soft else androidx.compose.ui.graphics.Color.Transparent)
                     .combinedClickable(onClick = { onPick(e) })
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
-                        Label(if (e.kind == LiveBook.Kind.FOLDER) "★" else e.title.take(1).uppercase(), Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.PrimaryText)
+                    Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
+                        Label(if (e.kind == LiveBook.Kind.FOLDER) "★" else e.title.take(1).uppercase(), Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
                     }
                     if (open) {
-                        Label(e.title, Ts.ROW, if (f) Pal.OnFocusPill else Pal.Text, Modifier.weight(1f))
+                        Label(e.title, Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Text, Modifier.weight(1f))
                         Label("${e.count}", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.Dim)
                     }
                 }
@@ -230,14 +228,11 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
 }
 
 @Composable
-private fun BrowseRow(repo: Repo, ch: Item, playing: Boolean, modifier: Modifier, onFocus: () -> Unit, onOk: () -> Unit, onMenu: () -> Unit) {
+private fun BrowseRow(ch: Item, playing: Boolean, modifier: Modifier, onFocus: () -> Unit, onOk: () -> Unit, onMenu: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
-    val minute = rememberMinute()
     val name = remember(ch.name) { ChannelTitle.pretty(ch.name, false) }
-    val progs = repo.epg.guide[ch.id]?.progs
-    val now = Epg.now(progs, minute)?.title?.takeIf { it.isNotBlank() }
-    Row(modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(Radii.row))
+    Row(modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(Radii.row))
         .onFocusChanged { f = it.isFocused; if (it.isFocused) { onFocus(); Keys.focused = ch } }
         .onKeyEvent { e -> if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onMenu(); true } else false }
         .onPreviewKeyEvent { e ->
@@ -249,20 +244,12 @@ private fun BrowseRow(repo: Repo, ch: Item, playing: Boolean, modifier: Modifier
             true
         }
         .background(if (f) Pal.FocusBg else if (playing) Pal.Soft else Pal.Surface.copy(alpha = 0.55f))
-        .combinedClickable(onClick = onOk, onLongClick = onMenu).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.widthIn(min = 34.dp), contentAlignment = Alignment.CenterEnd) {
-            if (ch.num > 0) Label("${ch.num}", Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Dim)
+        .combinedClickable(onClick = onOk, onLongClick = onMenu).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.widthIn(min = 30.dp), contentAlignment = Alignment.CenterEnd) {
+            if (ch.num > 0) Label("${ch.num}", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.Dim)
         }
-        Box(Modifier.size(48.dp, 28.dp).clip(RoundedCornerShape(6.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
-            if (ch.img.isNotEmpty()) Poster(ch.img, name, Modifier.fillMaxSize().padding(5.dp), ContentScale.Fit, initialsSize = 12)
-            else Label(ChannelTitle.initials(name), Ts.CAPTION, Pal.PrimaryText)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Label(name, Ts.ROW, if (f) Pal.OnFocusPill else Pal.Text)
-            Label(now ?: when (repo.epg.line(ch.id)) { Epg.Line.LOADING -> "Loading…"; Epg.Line.NONE -> "No guide info"; else -> " " },
-                Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Dim)
-        }
+        Label(name, Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Text, Modifier.weight(1f))
         if (playing) Label("Playing", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
     }
 }
@@ -277,13 +264,9 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
         val progs = repo.epg.guide[ch.id]?.progs
         val now = Epg.now(progs, minute)
         val next = Epg.next(progs, minute)
-        Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(Radii.card)).background(Pal.Card), contentAlignment = Alignment.Center) {
-            var shown by remember(ch.key) { mutableStateOf(false) }
-            if (!shown) {
-                if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(24.dp), ContentScale.Fit, initialsSize = 28)
-                else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
-            }
-            MiniVideo(repo, ch) { shown = it }
+        Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(Radii.card)).background(Pal.Card), contentAlignment = Alignment.Center) {
+            if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(24.dp), ContentScale.Fit, initialsSize = 28)
+            else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
         }
         Label(ChannelTitle.pretty(ch.name, false), Ts.ROW, Pal.Text)
         Label(if (now != null) "NOW  ${hhmm(now.start)} to ${hhmm(now.stop)}" else "NOW", Ts.CAPTION, Pal.Dim)
