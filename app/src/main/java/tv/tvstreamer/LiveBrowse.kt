@@ -132,14 +132,15 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 
     // Back from the list opens the categories; from there Back behaves as on the other tabs (top bar, then exit)
 
-    val railW by animateDpAsState(if (railHasFocus) 250.dp else 64.dp, Motion.spec(), label = "railW")
+    // No width animation: re-measuring the category list on every frame is what made the rail feel slow
+    val railW = if (railHasFocus) 230.dp else 56.dp
 
     Box(Modifier.fillMaxSize()) {
         TopNavBar("live", topTabs(go, onSearch), { SideMenu.open() }, { AppUi.accountMenu = true },
             Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f).onFocusChanged { top = it.hasFocus },
             onDown = { if (chans.isNotEmpty()) scope.launch { focusTarget() } else runCatching { railSelFr.requestFocus() } })
         Row(Modifier.fillMaxSize().padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, end = Layout.TV_SIDE, bottom = 16.dp)) {
-            Box(Modifier.width(64.dp))   // the rail floats over the list when it opens, nothing shifts
+            Box(Modifier.width(56.dp))   // the rail floats over the list when it opens, nothing shifts
             Column(Modifier.weight(1f).padding(end = 18.dp)) {
                 Label(entry?.title ?: "Live TV", Ts.TITLE, Pal.Text)
                 Label(if (entry == null) "" else "${entry.count} channels", Ts.SECONDARY, Pal.Dim)
@@ -203,8 +204,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 @Composable
 private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
     Column(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(Radii.panel))
-        .background(if (open) Pal.Surface.copy(alpha = 0.97f) else Pal.Surface.copy(alpha = 0.55f)).padding(vertical = 8.dp)) {
-        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        .background(if (open) Pal.Surface.copy(alpha = 0.97f) else Pal.Surface.copy(alpha = 0.55f)).padding(vertical = 4.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             itemsIndexed(book.entries, key = { _, e -> e.id }) { _, e ->
                 var f by remember { mutableStateOf(false) }
                 val on = e.id == selId
@@ -213,9 +214,9 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                     .onFocusChanged { f = it.isFocused }
                     .background(if (f) Pal.FocusBg else if (on) Pal.Soft else androidx.compose.ui.graphics.Color.Transparent)
                     .combinedClickable(onClick = { onPick(e) })
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
                         Label(if (e.kind == LiveBook.Kind.FOLDER) "★" else e.title.take(1).uppercase(), Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.PrimaryText)
                     }
                     if (open) {
