@@ -54,6 +54,8 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var view by remember { mutableStateOf("picker") }   // picker, common (Google account, endpoint, MAC, serial), account
     fun reload() { list = ps.list() }
+    // A profile change is pushed to Google at once (merged per profile, newest action wins), so the other devices see it
+    fun changed() { reload(); if (Cloud.signedIn) runCatching { Cloud.syncNow() } }
     if (view != "picker") {
         // The common details are not part of any profile. Plain screen, no Repo needed for the fields.
         androidx.activity.compose.BackHandler { view = if (view == "account") "common" else "picker" }
@@ -68,11 +70,15 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
     // Every time the profiles show: pull the list from Google (names, colours, PINs, secret phrase), then show it
     LaunchedEffect(Unit) {
         runCatching { onCommon() }
+        // The account loads a moment after launch: give it a few seconds before deciding there is nothing to pull
+        var w = 0
+        while (!Cloud.signedIn && w++ < 10) delay(500)
         if (Cloud.signedIn) {
             Cloud.syncNow(); delay(600)
             var n = 0
-            while (Cloud.busy && n++ < 40) delay(500)
+            while (Cloud.busy && n++ < 120) delay(500)
             reload()
+            delay(1500); reload()
         }
     }
 
@@ -135,27 +141,27 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
         androidx.compose.runtime.key(first != null) {
             PinDialog(if (first == null) "New PIN for ${p.name}" else "Repeat the PIN", if (first == null) "4 digits" else "Type the same 4 digits again", { 0L }, { pinStep = null }) { pin ->
                 if (first == null) { pinStep = p to pin; true }
-                else if (first == pin) { ps.setPin(p.id, pin); pinStep = null; reload(); true } else { pinStep = p to null; true }
+                else if (first == pin) { ps.setPin(p.id, pin); pinStep = null; changed(); true } else { pinStep = p to null; true }
             }
         }
     }
     if (adding) ProfileEditDialog("New profile", "", ProfileColors.ALL[list.size % ProfileColors.ALL.size], "Create", { adding = false }) { n, c ->
-        ps.add(n, c)?.let { adding = false; ps.markNeedsLanguages(it.id); reload() }
+        ps.add(n, c)?.let { adding = false; ps.markNeedsLanguages(it.id); changed() }
     }
     editing?.let { p ->
-        ProfileEditDialog("Rename ${p.name}", p.name, p.color, "Save", { editing = null }) { n, c -> ps.rename(p.id, n, c); editing = null; reload() }
+        ProfileEditDialog("Rename ${p.name}", p.name, p.color, "Save", { editing = null }) { n, c -> ps.rename(p.id, n, c); editing = null; changed() }
     }
     menuFor?.let { p ->
         val opts = ArrayList<Pair<String, () -> Unit>>()
         opts += "Rename or change colour" to { menuFor = null; editing = p }
         opts += (if (p.hasPin) "Change PIN" else "Set a PIN") to { menuFor = null; if (p.hasPin) verifyFor = p else pinStep = p to null }
-        if (p.hasPin) opts += "Remove PIN" to { menuFor = null; ps.setPin(p.id, ""); reload() }
+        if (p.hasPin) opts += "Remove PIN" to { menuFor = null; ps.setPin(p.id, ""); changed() }
         if (p.id != ProfileIds.MAIN) opts += "Delete profile" to { menuFor = null; confirmDelete = p }
         ChoiceDialog(p.name, opts, onClose = { menuFor = null })
     }
     confirmDelete?.let { p ->
         ChoiceDialog("Delete ${p.name}? Its favourites and history on this device go too.", listOf(
-            "Delete" to { ps.delete(p.id); confirmDelete = null; reload() }, "Cancel" to { confirmDelete = null }), onClose = { confirmDelete = null })
+            "Delete" to { ps.delete(p.id); confirmDelete = null; changed() }, "Cancel" to { confirmDelete = null }), onClose = { confirmDelete = null })
     }
 }
 
@@ -299,6 +305,11 @@ fun CommonSettings(onAccount: () -> Unit, onDone: () -> Unit) {
             androidx.compose.material3.Text("Google account", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
             androidx.compose.material3.Text(if (signed) who.ifEmpty { "Signed in" } else "Not signed in", color = Pal.Dim, fontSize = Ts.ROW.sp)
             PillButton(if (signed) "Account and sync" else "Sign in", onAccount, compact = true)
+            if (signed) {
+                // Forces the merge now: profiles from every device are combined, the newest action on each one wins
+                PillButton("Push to Drive", { runCatching { Cloud.syncNow() }; note = "Syncing profiles with your Google account…" }, compact = true)
+                if (Cloud.status.isNotBlank()) androidx.compose.material3.Text(Cloud.status, color = Pal.Dim, fontSize = Ts.CAPTION.sp)
+            }
             if (!ready) androidx.compose.material3.Text("Loading…", color = Pal.Dim, fontSize = Ts.SECONDARY.sp) else {
                 androidx.compose.material3.Text("Portal", color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
                 SettingField("Portal URL", f[0]) { f[0] = it }

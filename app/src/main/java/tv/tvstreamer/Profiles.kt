@@ -102,7 +102,8 @@ class ProfileStore(ctx: Context) {
         val n = name.trim().take(20)
         val l = list()
         if (n.isEmpty() || l.size >= 6 || l.any { it.name.equals(n, true) }) return null
-        var k = 2
+        // The id is the creation time in seconds, so two devices never create the same id and the order is kept
+        var k = (System.currentTimeMillis() / 1000L).toInt()
         while (l.any { it.id == "p$k" }) k++
         val x = Profile("p$k", n, color)
         save(l + x); return x
