@@ -204,9 +204,6 @@ fun ChannelMenu(repo: Repo, ch: Item, @Suppress("UNUSED_PARAMETER") folder: Stri
             val set = repo.toggleReminder(ch, next)
             toast(ctx, if (set) "Reminder set for ${hhmm(next.start)}" else "Reminder removed"); onClose()
         })
-        add("Rename Channel" to { page = "rename" })
-        if (repo.isRenamed(ch)) add("Reset Name to ${repo.portalName(ch)}" to { repo.renameChannel(ch, null); onClose() })
-        add("Channel Info" to { page = "info" })
         add(repo.guideLabel(ch) to { repo.toggleAdult(ch); onClose() })
         if (!inPlayer && onPlay != null) add("Play with a Fresh Link" to { onClose(); onPlay() })
         addAll(extra)
@@ -227,7 +224,8 @@ fun ChannelContextMenu(repo: Repo, ch: Item, on: Boolean, onShowHide: () -> Unit
     // Hide / Show and Select only exist in Channel selector mode, so the everyday menu stays short
     val guide = repo.guideLabel(ch)
     val labels = ItemContext.channelItems(on, repo.isFav(ch), repo.isRenamed(ch), inGroup = onCollapseGroup != null)
-        .filter { repo.selectorMode || (it != ItemContext.SHOW && it != ItemContext.HIDE && it != ItemContext.SELECT) } + guide
+        .filter { repo.selectorMode || (it != ItemContext.SHOW && it != ItemContext.HIDE && it != ItemContext.SELECT) }
+        .filter { it != ItemContext.RENAME && it != ItemContext.RESET_NAME } + guide
     ChoiceDialog(ChannelTitle.pretty(named.name), listOf(AppChrome.GO_HOME to { onClose(); AppChrome.goHome() }) + labels.map { label ->
         label to {
             when (label) {

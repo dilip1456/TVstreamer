@@ -1215,17 +1215,17 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     // Bar options that had no room on the one-line bar come first (Fullscreen is already listed below)
                     barOverflow.filter { it.key != "fs" && it.key != "move" }.forEach { a -> add(a.label to { dialog = null; a.onClick() }) }
                     if (!live) add((if (repo.isFav(item)) WatchLists.REMOVE else WatchLists.ADD) to { repo.toggleFav(item); favTick++; dialog = null })
-                    add("Audio Track" to { dialog = "audio" })
-                    add("Subtitles" to { dialog = "subs" })
+                    if (!live) add("Audio Track" to { dialog = "audio" })
+                    if (!live) add("Subtitles" to { dialog = "subs" })
                     add("Picture Size" to { dialog = "aspect" })
                     add("Sleep timer: " + (if (sleepMin == 0) "Off" else "$sleepMin min") to {
                         sleepMin = when (sleepMin) { 0 -> 30; 30 -> 60; 60 -> 90; else -> 0 }
                         toast(ctx, if (sleepMin == 0) "Sleep timer off" else "Sleep timer: $sleepMin min")
                         dialog = null
                     })
-                    if (phone) add((if (landscape) "Exit Fullscreen" else "Fullscreen") to { toggleLandscape(); dialog = null })
+                    if (phone && !live) add((if (landscape) "Exit Fullscreen" else "Fullscreen") to { toggleLandscape(); dialog = null })
                     if (!isTv && !live) add("Move Options Bar: $barPos" to { barPos = BarFit.nextPos(barPos); repo.store.barPos = barPos; dialog = null })
-                    add((if (live) "Retry Link" else "Reload Stream") to { autoRetries = 0; linkFrom = 0; attempt++; dialog = null })
+                    if (!live) add("Reload Stream" to { autoRetries = 0; linkFrom = 0; attempt++; dialog = null })
                     if (err.isNotEmpty() && !live) add("Stream Details" to { dialog = "details" })   // live: the stream log lives in Settings
                 }
             }
