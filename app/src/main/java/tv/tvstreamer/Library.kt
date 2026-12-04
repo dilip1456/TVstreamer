@@ -186,14 +186,16 @@ class Library(private val repo: Repo) {
 
     // ---- Loading (gentle, selected languages only) ----
 
-    private fun langsAll(): Set<String> = (selected("movies") ?: emptySet()) + (selected("series") ?: emptySet())
+    private fun langsAll(): Set<String> =
+        if (repo.showAdult) repo.vodCats.flatMap { catLangs(it) }.toSet()   // Private looks through every language
+        else (selected("movies") ?: emptySet()) + (selected("series") ?: emptySet())
 
     /** Categories worth fetching for [langs]: name language selected, or titles of a selected language found in it. */
     fun wantedCats(langs: Set<String>, tab: String = ""): List<Cat> {
         if (langs.isEmpty()) return emptyList()
         return repo.visibleVod().filter { c ->
             repo.listOk(c.locked) && (tab.isEmpty() || catForTab(c, tab)) &&
-                (catLang(c) in langs || catMix[c.id]?.any { it in langs } == true)
+                (repo.showAdult || catLang(c) in langs || catMix[c.id]?.any { it in langs } == true)
         }
     }
 
@@ -203,7 +205,7 @@ class Library(private val repo: Repo) {
         indexKick()
         // Don't bulk-request if we already have content for this tab
         if (all.isNotEmpty() && !force) return
-        if (!langs.isNullOrEmpty() && !isFresh()) job("first") { firstPages(langsAll()) }
+        if ((!langs.isNullOrEmpty() || repo.showAdult) && !isFresh()) job("first") { firstPages(langsAll()) }
     }
 
     /** Shows the saved copy at once; the portal is contacted only when the cache is missing or stale. */
