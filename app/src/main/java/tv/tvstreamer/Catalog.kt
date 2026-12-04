@@ -573,15 +573,13 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                             }
                         }
                         // TV: the picked languages are always listed at the top (change them from the Menu key)
-                        if (!(AppUi.phoneNav || !isTv) && !langs.isNullOrEmpty()) Label("Languages: " + langs.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 2)
-                        if (lib.loading) {
-                            // Small and non-blocking: saved titles stay usable while pages arrive one by one
-                            Spacer(Modifier.height(4.dp))
-                            Text("Loading more… " + (if (lib.total > 0) "${lib.done} of ${lib.total} pages · " else "") + "%,d titles saved".format(lib.size),
-                                color = Pal.Dim, fontSize = Ts.SECONDARY.sp)
-                            if (lib.total > 0) {
-                                Spacer(Modifier.height(4.dp))
-                                LinearProgressIndicator(progress = { (lib.done.toFloat() / lib.total).coerceIn(0f, 1f) },
+                        if (!(AppUi.phoneNav || !isTv) && !langs.isNullOrEmpty()) Label("Languages: " + langs.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 1)
+                        // A fixed-height strip: the loading note comes and goes without moving the rows below it
+                        if (!langs.isNullOrEmpty()) Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+                            if (lib.loading) Column {
+                                Text("Loading more… " + (if (lib.total > 0) "${lib.done} of ${lib.total} pages · " else "") + "%,d titles saved".format(lib.size),
+                                    color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 1)
+                                if (lib.total > 0) LinearProgressIndicator(progress = { (lib.done.toFloat() / lib.total).coerceIn(0f, 1f) },
                                     modifier = Modifier.fillMaxWidth(if (isTv) 0.4f else 1f).height(3.dp), color = Pal.Primary, trackColor = Pal.Dim.copy(alpha = 0.3f))
                             }
                         }

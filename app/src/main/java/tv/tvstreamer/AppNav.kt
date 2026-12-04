@@ -257,6 +257,8 @@ fun Modifier.pivotInList(
 ): Modifier = composed {
     val scope = rememberCoroutineScope()
     val job = remember(state) { arrayOfNulls<Job>(1) }
+    // A row re-centres the page once, when focus enters it. Moving sideways inside it must not move the page again.
+    val entered = remember(key) { booleanArrayOf(false) }
     fun viewport(): Int {
         val s = state.layoutInfo.viewportSize
         return if (vertical) s.height else s.width
@@ -283,6 +285,7 @@ fun Modifier.pivotInList(
                 else androidx.compose.ui.geometry.Rect(a, localRect.top, b, localRect.bottom)
             }
             override suspend fun bringChildIntoView(localRect: () -> androidx.compose.ui.geometry.Rect?) {
+                if (vertical && entered[0]) return
                 val vp = viewport()
                 val src = itemOffset() ?: return
                 val d = FocusPivot.scrollBy(src, FocusPivot.pivotPx(vp.toFloat(), ratio))
@@ -296,7 +299,9 @@ fun Modifier.pivotInList(
         }
     }
     this
-        .onFocusChanged { f -> if (f.hasFocus || f.isFocused) runScroll() }
+        .onFocusChanged { f ->
+            if (f.hasFocus || f.isFocused) { runScroll(); if (vertical) entered[0] = true } else entered[0] = false
+        }
         .bringIntoViewResponder(responder)
 }
 
