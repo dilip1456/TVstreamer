@@ -226,7 +226,7 @@ fun ChannelContextMenu(repo: Repo, ch: Item, on: Boolean, onShowHide: () -> Unit
     val labels = ItemContext.channelItems(on, repo.isFav(ch), repo.isRenamed(ch), inGroup = onCollapseGroup != null)
         .filter { repo.selectorMode || (it != ItemContext.SHOW && it != ItemContext.HIDE && it != ItemContext.SELECT) }
         .filter { it != ItemContext.RENAME && it != ItemContext.RESET_NAME } + guide
-    ChoiceDialog(ChannelTitle.pretty(named.name), listOf(AppChrome.GO_HOME to { onClose(); AppChrome.goHome() }) + labels.map { label ->
+    ChoiceDialog(ChannelTitle.pretty(named.name), labels.map { label ->
         label to {
             when (label) {
                 ItemContext.SHOW, ItemContext.HIDE -> { onShowHide(); onClose() }
@@ -251,7 +251,7 @@ fun LiveGroupContextMenu(
     onSelect: () -> Unit, onClose: () -> Unit
 ) {
     val labels = ItemContext.liveGroupItems(groupOn, folded)
-    ChoiceDialog(title, listOf(AppChrome.GO_HOME to { onClose(); AppChrome.goHome() }) + labels.map { label ->
+    ChoiceDialog(title, labels.map { label ->
         label to {
             when (label) {
                 ItemContext.SHOW, ItemContext.HIDE -> onShowHide()

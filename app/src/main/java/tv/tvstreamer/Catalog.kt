@@ -394,14 +394,10 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         val userRows = repo.userLists.mapNotNull { l ->
             l.items.filter { repo.shown(it) && lib.wantItem(it, mode) }.takeIf { it.isNotEmpty() }?.let { Shelf("wl:${l.id}", l.name, it, "vod") }
         }
-        // Home: live channels are a text strip (channel, what is on, time left), not a row of logo cards
-        val onNowCh = if (mode == "home") (repo.favs.filter { repo.shown(it) && it.kind == "itv" } +
-            repo.store.list("recent").filter { repo.shown(it) }).distinctBy { it.key }.take(6) else emptyList()
         val skip = setOf("fav", "favc")
         val headIds = setOf("cont", "ai", "recent")
         buildList {
             coreShelves.filter { it.key == "cont" }.forEach { add(it) }
-            if (onNowCh.isNotEmpty()) add(Shelf("onnow", "On now", onNowCh, "itv"))
             if (favVod.isNotEmpty()) add(Shelf("fav", repo.myListName, favVod, "vod"))
             addAll(userRows)
             aiShelf?.let { add(it) }
@@ -700,7 +696,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
 
         menu?.let { (shelf, item) ->
             val opts = buildList<Pair<String, () -> Unit>> {
-                add(AppChrome.GO_HOME to { menu = null; AppChrome.goHome() })
                 if (item != null) {
                     if (shelf.key == "cont") {
                         val (p, _) = repo.store.resumeInfo(item)
@@ -710,7 +705,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                             add("See All Episodes" to { menu = null; go(Screen.Detail(ps, Screen.Home, item.key)) })
                         }
                     }
-                    if (item.kind == "vod" && !item.isEpisode() && shelf.key != "cont") add("Details" to { menu = null; open(item) })
                     if (shelf.key == "ai") {
                         // Suggestions: Already Watched, Like, Dislike, Add to Watchlist. Each removes this one card
                         // in place and moves focus; none of them asks Gemini or rebuilds Home.
@@ -732,13 +726,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     if (item.kind == "vod" && !item.isSeries && shelf.key != "ai") add((if (repo.isWatched(item)) "Mark as Unwatched" else "Mark as Watched") to { repo.setWatched(item, !repo.isWatched(item)); contVer++; menu = null })
                     if (item.kind == "vod" && (shelf.versions[item.key] ?: 0) > 1) add("Versions: ${shelf.versions[item.key]}" to { menu = null; open(item) })
                     if (!item.isEpisode()) add(repo.guideLabel(item) to { repo.toggleAdult(item); menu = null })
-                    if (item.kind == "vod" && !item.isEpisode() && shelf.key != "cont") add("Hide This Title" to {
-                        val keys = shelf.items.distinctBy { it.key }.take(ROW_LIMIT).map { it.key }
-                        FocusStay.afterRemove(keys, item.key)?.let { n ->
-                            repo.focusItem(screenKey, "${shelf.key}|$n"); ListFocus.pending = shelf.key to n
-                        }
-                        repo.toggleHideTitle(item); menu = null
-                    })
                     if (shelf.key == "cont") add("Remove from History" to {
                         val keys = shelf.items.distinctBy { it.key }.take(ROW_LIMIT).map { it.key }
                         FocusStay.afterRemove(keys, item.key)?.let { n ->
@@ -1610,12 +1597,10 @@ fun TitleMenu(repo: Repo, m: Item, versions: Int, open: (Item) -> Unit, play: ((
     var pick by remember(m.key) { mutableStateOf(false) }
     if (pick) { WatchlistPicker(repo, m, onClose); return }
     ChoiceDialog(Names.title(m.name), buildList {
-        add(AppChrome.GO_HOME to { onClose(); AppChrome.goHome() })
         when {
             m.isSeries -> add("Episodes" to { onClose(); open(m) })
             play != null -> add("Play" to { onClose(); play(m) })
         }
-        add("Details" to { onClose(); open(m) })
         addAll(watchlistOptions(repo, m, ctx, onClose) { pick = true })
         if (m.kind == "vod" && !m.isEpisode()) {
             AiFeedback.menuItems(Ai.voteOf(m)).forEach { (label, vote) ->
@@ -1625,12 +1610,6 @@ fun TitleMenu(repo: Repo, m: Item, versions: Int, open: (Item) -> Unit, play: ((
         if (!m.isSeries) add((if (repo.isWatched(m)) "Mark as Unwatched" else "Mark as Watched") to { repo.setWatched(m, !repo.isWatched(m)); onClose() })
         if (versions > 1) add("Versions: $versions" to { onClose(); open(m) })
         if (m.kind == "vod" && !m.isEpisode()) add(repo.guideLabel(m) to { repo.toggleAdult(m); onClose() })
-        if (!m.isEpisode()) add("Hide This Title" to {
-            FocusStay.afterRemove(listKeys, m.key)?.let { n ->
-                if (stayKey.isNotEmpty()) { repo.focusItem(stayKey, n); ListFocus.pending = stayKey to n }
-            }
-            repo.toggleHideTitle(m); onClose(); toast(ctx, "Hidden. Show it again in Settings > Hidden.")
-        })
     }, focusKey = "title" + m.key, onClose = onClose)
 }
 
