@@ -122,6 +122,7 @@ class ProfileStore(ctx: Context) {
     /** Empty [pin] removes it. */
     fun setPin(id: String, pin: String) {
         val salt = if (pin.isEmpty()) "" else java.util.UUID.randomUUID().toString().take(12)
+        untrust(id)   // a changed PIN is asked again once
         save(list().map { if (it.id == id) it.copy(pinSalt = salt, pinHash = if (pin.isEmpty()) "" else ProfileHash.of(salt, pin)) else it })
     }
 
@@ -168,6 +169,15 @@ class ProfileStore(ctx: Context) {
     fun needsLanguages(id: String): Boolean = (p.getString("pending_langs", "") ?: "").split(",").contains(id)
     fun markNeedsLanguages(id: String) { val l = (p.getString("pending_langs", "") ?: "").split(",").filter { it.isNotEmpty() && it != id } + id; p.edit().putString("pending_langs", l.joinToString(",")).apply() }
     fun languagesDone(id: String) { p.edit().putString("pending_langs", (p.getString("pending_langs", "") ?: "").split(",").filter { it.isNotEmpty() && it != id }.joinToString(",")).apply() }
+
+    /** Profiles whose PIN was typed on this device once: they open without asking again (Private is never trusted). */
+    fun trusted(id: String): Boolean = id != ProfileIds.ADULT && (p.getString("trusted", "") ?: "").split(",").contains(id)
+    fun trust(id: String) {
+        if (id == ProfileIds.ADULT) return
+        val l = (p.getString("trusted", "") ?: "").split(",").filter { it.isNotEmpty() && it != id } + id
+        p.edit().putString("trusted", l.joinToString(",")).apply()
+    }
+    private fun untrust(id: String) = p.edit().putString("trusted", (p.getString("trusted", "") ?: "").split(",").filter { it.isNotEmpty() && it != id }.joinToString(",")).apply()
 
     /** The last normal profile used (the picker puts focus on it). */
     var last: String

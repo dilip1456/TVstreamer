@@ -84,7 +84,7 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
 
     fun open(p: Profile) {
         if (manage) { menuFor = p; return }
-        if (p.hasPin) pinFor = p else { ps.last = p.id; onPick(p.id) }
+        if (p.hasPin && !ps.trusted(p.id)) pinFor = p else { ps.last = p.id; onPick(p.id) }
     }
 
     Box(Modifier.fillMaxSize().background(Pal.Bg), contentAlignment = Alignment.Center) {
@@ -128,7 +128,7 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
 
     pinFor?.let { p ->
         PinDialog("PIN for ${p.name}", "Enter 4 digits", ps::lockedFor, { pinFor = null }) { pin ->
-            if (ps.tryPin(p.id, pin)) { ps.last = p.id; pinFor = null; onPick(p.id); true } else false
+            if (ps.tryPin(p.id, pin)) { ps.last = p.id; ps.trust(p.id); pinFor = null; onPick(p.id); true } else false
         }
     }
     verifyFor?.let { p ->

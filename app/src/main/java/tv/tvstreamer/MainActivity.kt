@@ -85,8 +85,8 @@ class MainActivity : ComponentActivity() {
         val ps = ProfileStore(applicationContext)
         // The picker opens every time the app starts (and from Switch profile)
         AppUi.switchProfile = { ProfileGate.current = null; ProfileGate.skipAuto = true; recreate() }
-        // Open the last used profile straight away (not when it has a PIN, and not after Switch profile)
-        if (ProfileGate.current == null && !ProfileGate.skipAuto) ps.get(ps.last)?.takeIf { !it.hasPin }?.let { ProfileGate.current = it.id }
+        // Open the last used profile straight away (a PIN is asked once per device; not after Switch profile)
+        if (ProfileGate.current == null && !ProfileGate.skipAuto) ps.get(ps.last)?.takeIf { !it.hasPin || ps.trusted(it.id) }?.let { ProfileGate.current = it.id }
         ProfileGate.current?.let { startProfile(it) }
         AppUi.phoneNav = !isLeanback(this)
         AppUi.quickFav = { i ->
