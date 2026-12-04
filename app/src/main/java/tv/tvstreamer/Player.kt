@@ -643,6 +643,15 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             controls = false
         }
     }
+    // Sleep timer: pauses and keeps your place when it ends (menu: Off, 30, 60, 90 min)
+    var sleepMin by remember { mutableIntStateOf(0) }
+    LaunchedEffect(sleepMin) {
+        if (sleepMin > 0) {
+            delay(sleepMin * 60_000L)
+            exo.pause(); saveNow(); sleepMin = 0
+            toast(ctx, "Sleep timer ended. Playback paused")
+        }
+    }
     var infoFocused by remember { mutableStateOf(false) }
     // OK on a live channel opens the info bar with more: group, programme description, what is on next
     var infoMore by remember { mutableStateOf(false) }
@@ -1209,6 +1218,11 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     add("Audio Track" to { dialog = "audio" })
                     add("Subtitles" to { dialog = "subs" })
                     add("Picture Size" to { dialog = "aspect" })
+                    add("Sleep timer: " + (if (sleepMin == 0) "Off" else "$sleepMin min") to {
+                        sleepMin = when (sleepMin) { 0 -> 30; 30 -> 60; 60 -> 90; else -> 0 }
+                        toast(ctx, if (sleepMin == 0) "Sleep timer off" else "Sleep timer: $sleepMin min")
+                        dialog = null
+                    })
                     if (phone) add((if (landscape) "Exit Fullscreen" else "Fullscreen") to { toggleLandscape(); dialog = null })
                     if (!isTv && !live) add("Move Options Bar: $barPos" to { barPos = BarFit.nextPos(barPos); repo.store.barPos = barPos; dialog = null })
                     add((if (live) "Retry Link" else "Reload Stream") to { autoRetries = 0; linkFrom = 0; attempt++; dialog = null })
