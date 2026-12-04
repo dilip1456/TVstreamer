@@ -35,9 +35,7 @@ object LiveBook {
         val ok = { c: Item -> c.kind == "itv" && AdultContent.listOk(c.isAdult, showAdult) && "ch:${c.key}" !in hidden && LiveModes.langOk(c, langs, info) }
         val map = LinkedHashMap<String, List<Item>>()
         val entries = ArrayList<Entry>()
-        // One Favourites entry (all the user's channel folders together), then Recent, then the real types
-        val favs = folders.names.flatMap { folders.channelItems(it) }.filter(ok).distinctBy { it.key }
-        if (favs.isNotEmpty()) { val id = folderId("Favourites"); map[id] = favs; entries += Entry(id, "Favourites", Kind.FOLDER, favs.size) }
+        // No folders or modes: Recent first, then the real types. What is on or off is kept per profile.
         val rec = recent.filter { it.kind == "itv" && ok(it) }.distinctBy { it.key }
         if (rec.isNotEmpty()) { map[RECENT] = rec; entries += Entry(RECENT, "Recent", Kind.RECENT, rec.size) }
         val byType = HashMap<String, MutableList<Item>>()
