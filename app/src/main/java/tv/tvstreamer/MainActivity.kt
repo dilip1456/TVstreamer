@@ -456,6 +456,7 @@ fun App(repo: Repo) {
                 UpdateBanner(repo.store, ctx, Modifier.fillMaxWidth())
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                NoticeHost(Modifier.align(Alignment.BottomCenter))
             Box(Modifier.fillMaxSize().padding(bottom = barSpace)) {
                 // Screens cross-fade (~180 ms); the player cuts in AND out directly (1.68): a fading-out player kept its
                 // key handling and focus requests alive for a moment, so the list behind lost its restored focus and a

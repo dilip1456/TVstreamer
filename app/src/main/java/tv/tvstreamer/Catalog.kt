@@ -357,6 +357,8 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         delay(1500)
         Ai.refreshSuggested(repo)
     }
+    // Portal notes ("the portal asked to slow down", load stopped ...) float for a few seconds instead of sitting on the page
+    LaunchedEffect(lib.note) { if (lib.note.isNotEmpty() && !langs.isNullOrEmpty()) Notice.show(lib.note) }
     // Every suggestion was reviewed: quietly ask for more
     LaunchedEffect(Ai.feedback, Ai.suggested, repo.favs, Gemini.key) {
         if (!Gemini.enabled) return@LaunchedEffect
@@ -483,6 +485,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         catalogSize = lib.size,
         catalogStopped = lib.stopped,
     )
+    LaunchedEffect(repo.status, firstLoad.visible) { if (repo.status.isNotEmpty() && !firstLoad.visible) Notice.show(repo.status) }
     val loadDetail = buildList {
         if (lib.loading) {
             if (lib.total > 0) add("Page %,d of %,d".format(lib.done, lib.total))
@@ -588,8 +591,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                                 LinearProgressIndicator(progress = { (lib.done.toFloat() / lib.total).coerceIn(0f, 1f) },
                                     modifier = Modifier.fillMaxWidth(if (isTv) 0.4f else 1f).height(3.dp), color = Pal.Primary, trackColor = Pal.Dim.copy(alpha = 0.3f))
                             }
-                        } else if (lib.note.isNotEmpty() && !langs.isNullOrEmpty()) {
-                            Spacer(Modifier.height(4.dp)); Text(lib.note, color = Pal.Warn, fontSize = Ts.SECONDARY.sp)
                         }
                         if (langs.isNullOrEmpty()) {
                             Spacer(Modifier.height(4.dp))
@@ -599,7 +600,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                                 color = Pal.Dim, fontSize = Ts.SECONDARY.sp)
                         }
                     }
-                    if (repo.status.isNotEmpty() && !firstLoad.visible) { Spacer(Modifier.height(8.dp)); Text(repo.status, color = Pal.Warn, fontSize = Ts.ROW.sp, maxLines = 5) }
                     if (updateMsg.isNotEmpty()) { Spacer(Modifier.height(6.dp)); Text(updateMsg, color = Pal.Warn, fontSize = Ts.HEAD.sp, maxLines = 4) }
                 }
             }
