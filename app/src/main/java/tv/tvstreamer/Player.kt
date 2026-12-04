@@ -1123,15 +1123,32 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
 
         dialog?.let { d ->
             val opts: List<Pair<String, () -> Unit>> = when (d) {
-                "audio" -> choices(tracks, C.TRACK_TYPE_AUDIO).map { c ->
-                    ((if (c.selected) "✓ " else "    ") + c.label) to {
+                "audio" -> {
+                  // An untagged stream shows "Track 1": give it the language of the title being played
+                  val ownLang = repo.lib.itemLang(item).takeIf { it != Tags.OTHER && it.isNotBlank() }
+                  // Other versions of the same title (other languages, other quality): flip between them from here
+                  val versions = if (item.kind == "vod" && !item.isEpisode()) remember(item.key) { runCatching { repo.lib.versionsOf(item).filter { it.key != item.key } }.getOrDefault(emptyList()) } else emptyList()
+                  val vopts: List<Pair<String, () -> Unit>> = versions.map { v ->
+                    val vl = repo.lib.itemLang(v).takeIf { it != Tags.OTHER && it.isNotBlank() } ?: "Other version"
+                    val q = v.parsed.quality.takeIf { it.isNotBlank() }
+                    ("↻ " + listOfNotNull(vl, q).joinToString(" · ")) to {
+                        dialog = null
+                        saveNow()
+                        list = list.mapIndexed { i, x -> if (i == idx) v else x }
+                        autoRetries = 0; linkFrom = 0; attempt++
+                    }
+                  }
+                  (choices(tracks, C.TRACK_TYPE_AUDIO).map { c ->
+                    val lbl = if (c.label.startsWith("Track ") && ownLang != null) "$ownLang (${c.label})" else c.label
+                    ((if (c.selected) "✓ " else "    ") + lbl) to {
                         exo.trackSelectionParameters = trackParams()
                             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
                             .setOverrideForType(TrackSelectionOverride(c.group!!.mediaTrackGroup, c.index)).build()
                         c.group.getTrackFormat(c.index).language?.takeIf { it.isNotBlank() && it != "und" }?.let { rememberTracks(it, null) }
                         dialog = null
                     }
-                }.ifEmpty { listOf("No Other Audio Tracks" to { dialog = null }) }
+                  } + vopts).ifEmpty { listOf("No Other Audio Tracks" to { dialog = null }) }
+                }
                 "subs" -> {
                     val off = exo.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) ||
                         choices(tracks, C.TRACK_TYPE_TEXT).none { it.selected }
