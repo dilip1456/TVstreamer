@@ -296,22 +296,34 @@ class Library(private val repo: Repo) {
      */
     private var certJob: kotlinx.coroutines.Job? = null
     /** Background: looks up the age rating (R, TV-MA ...) of every title on TMDB, a few per second, while nothing plays. Kept on the device. */
+    /** Progress of the rating scan, shown inside Private only. */
+    var certDone by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    var certTotal by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    @Volatile private var certFast = false
+    /** "Scan now": starts the pass at once and without the slow pace (it still waits while something plays). */
+    fun certScanNow() { certFast = true; certJob?.cancel(); certJob = null; certKick() }
+
     fun certKick() {
         if (certJob?.isActive == true) return
         certJob = scope.launch {
             var sinceBump = 0
             while (isActive && !stopped) {
                 if (Tmdb.key.isBlank() || repo.playing || all.isEmpty()) { delay(15_000); continue }
-                val todo = all.asSequence().filter { Tmdb.applies(it) }.distinctBy { Tmdb.cacheKey(it) }
-                    .filter { !Certs.known(Tmdb.cacheKey(it)) }.take(30).toList()
+                val cands = all.asSequence().filter { Tmdb.applies(it) }.distinctBy { Tmdb.cacheKey(it) }.toList()
+                val unknown = cands.filter { !Certs.known(Tmdb.cacheKey(it)) }
+                certTotal = cands.size; certDone = cands.size - unknown.size
+                val todo = unknown.take(if (certFast) 120 else 30)
                 if (todo.isEmpty()) {
                     if (sinceBump > 0) { Certs.save(); Certs.publish(); poolMemo.clear(); version++; sinceBump = 0 }
+                    certFast = false
                     delay(600_000); continue
                 }
                 for (t in todo) {
                     if (repo.playing || stopped) break
-                    Certs.lookup(t); sinceBump++
-                    delay(150)
+                    Certs.lookup(t); sinceBump++; certDone++
+                    delay(if (certFast) 40 else 150)
                 }
                 Certs.save()
                 if (sinceBump >= 50) { Certs.publish(); poolMemo.clear(); version++; sinceBump = 0 }

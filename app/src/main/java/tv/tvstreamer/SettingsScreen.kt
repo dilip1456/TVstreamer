@@ -298,6 +298,12 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                     SettingRow("Last crash report", c.lineSequence().firstOrNull().orEmpty()) { note = if (copyText(ctx, "Crash report", c)) "Report copied to the clipboard" else c.take(700) }
                 }
                 SettingRow("Stream log", "Recent portal and stream requests, for troubleshooting") { showLog = true }
+                if (repo.showAdult) {
+                    SettingRow("Ratings checked", if (repo.lib.certTotal == 0) "Waiting for the catalog" else "%,d of %,d".format(repo.lib.certDone, repo.lib.certTotal)) {}
+                    SettingRow("Scan now", "Check ratings now instead of in the background") {
+                        repo.lib.certScanNow(); note = "Scanning ratings. Rows fill in as they are found"
+                    }
+                }
                 SettingRow(L.CHECK_UPDATE, Updater.statusLine()) {
                     note = "Checking for updates…"
                     scope.launch { note = Updater.check(ctx, s, manual = true).ifEmpty { Updater.statusLine().ifEmpty { "Up to date" } } }
