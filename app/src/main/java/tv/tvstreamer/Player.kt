@@ -1213,7 +1213,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 }
                 else -> buildList {
                     // Bar options that had no room on the one-line bar come first (Fullscreen is already listed below)
-                    barOverflow.filter { it.key != "fs" && it.key != "move" }.forEach { a -> add(a.label to { dialog = null; a.onClick() }) }
+                    barOverflow.filter { it.key != "fs" && it.key != "move" && !(live && (it.key == "audio" || it.key == "subs" || it.key == "retry")) }.forEach { a -> add(a.label to { dialog = null; a.onClick() }) }
                     if (!live) add((if (repo.isFav(item)) WatchLists.REMOVE else WatchLists.ADD) to { repo.toggleFav(item); favTick++; dialog = null })
                     if (!live) add("Audio Track" to { dialog = "audio" })
                     if (!live) add("Subtitles" to { dialog = "subs" })
