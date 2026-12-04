@@ -285,6 +285,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         if (few) repo.lib.searchSweep()
     }
     var aiMenu by remember { mutableStateOf<Item?>(null) }
+    var chMenu by remember { mutableStateOf<Item?>(null) }
     val posterW = posterWidth(isTv)
     val hPad = if (isTv) 48.dp else 12.dp
     var expectUp by remember { mutableStateOf(false) }
@@ -403,7 +404,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = lm) {
                             items(r.live.size) { i ->
-                                ChannelCard(r.live[i], repo.isFav(r.live[i]), { st.open = false; play(r.live, i) }, { repo.toggleFav(r.live[i]) })
+                                ChannelCard(r.live[i], repo.isFav(r.live[i]), { st.open = false; play(r.live, i) }, { chMenu = r.live[i] })
                             }
                         }
                     }
@@ -428,6 +429,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
             }
         }
         aiMenu?.let { m -> TitleMenu(repo, m, 0, open, { play(listOf(it), 0) }) { aiMenu = null } }
+        chMenu?.let { ch -> ChannelContextMenu(repo, ch, repo.isOn(ch), onShowHide = { repo.toggleOn(ch) }, onSelect = {}, onClose = { chMenu = null }) }
     }
 }
 
