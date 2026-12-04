@@ -683,6 +683,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     }
                     if (item.kind == "vod" && !item.isSeries && shelf.key != "ai") add((if (repo.isWatched(item)) "Mark as Unwatched" else "Mark as Watched") to { repo.setWatched(item, !repo.isWatched(item)); contVer++; menu = null })
                     if (item.kind == "vod" && (shelf.versions[item.key] ?: 0) > 1) add("Versions: ${shelf.versions[item.key]}" to { menu = null; open(item) })
+                    if (!item.isEpisode()) add(repo.guideLabel(item) to { repo.toggleAdult(item); menu = null })
                     if (item.kind == "vod" && !item.isEpisode() && shelf.key != "cont") add("Hide This Title" to {
                         val keys = shelf.items.distinctBy { it.key }.take(ROW_LIMIT).map { it.key }
                         FocusStay.afterRemove(keys, item.key)?.let { n ->
@@ -1399,8 +1400,7 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
                     add((if (repo.isFav(cur)) WatchLists.REMOVE else WatchLists.ADD) to { repo.toggleFav(cur); fav = repo.isFav(cur); more = false })
                     add(WatchLists.OTHER to { more = false; detailPick = true })
                 }
-                val inPrivate = repo.isPrivateTitle(cur)
-                add((if (inPrivate) "Remove from Private mode" else "Move to Private mode") to {
+                add(repo.guideLabel(cur) to {
                     more = false; repo.toggleAdult(cur); AppChrome.goHome() })
                 if (repo.showAdult && Gemini.enabled && cur.kind == "vod") add((if (similarBusy) "Finding similar…" else "Find similar with AI") to {
                     more = false; similarBusy = true
@@ -1576,6 +1576,7 @@ fun TitleMenu(repo: Repo, m: Item, versions: Int, open: (Item) -> Unit, play: ((
         }
         if (!m.isSeries) add((if (repo.isWatched(m)) "Mark as Unwatched" else "Mark as Watched") to { repo.setWatched(m, !repo.isWatched(m)); onClose() })
         if (versions > 1) add("Versions: $versions" to { onClose(); open(m) })
+        if (m.kind == "vod" && !m.isEpisode()) add(repo.guideLabel(m) to { repo.toggleAdult(m); onClose() })
         if (!m.isEpisode()) add("Hide This Title" to {
             FocusStay.afterRemove(listKeys, m.key)?.let { n ->
                 if (stayKey.isNotEmpty()) { repo.focusItem(stayKey, n); ListFocus.pending = stayKey to n }

@@ -692,6 +692,9 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     fun shown(i: Item): Boolean = showAdult || !AdultContent.hard(i, lib.catLocked(i))
     /** Browse and suggestion lists: only Private titles in Private mode, only open titles elsewhere. */
     fun inScope(i: Item): Boolean = if (showAdult) (i.kind == "itv" || isPrivateTitle(i)) else !AdultContent.hard(i, lib.catLocked(i))
+    /** The "Parental guide" checkbox: ticked when the title or channel is marked (it then lives in Private only). */
+    fun guideOn(i: Item): Boolean = if (i.kind == "vod") isPrivateTitle(i) else i.isAdult
+    fun guideLabel(i: Item): String = (if (guideOn(i)) "☑ " else "☐ ") + "Parental guide"
     /** Whether Private mode lists this title now. */
     fun isPrivateTitle(i: Item): Boolean = AdultContent.priv(i, lib.catLocked(i))
     /** Search in Private mode: only Private titles, or every title when the owner switches to "All titles" to find ones to add. */

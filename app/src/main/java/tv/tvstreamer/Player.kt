@@ -1134,6 +1134,8 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     ("↻ " + listOfNotNull(vl, q).joinToString(" · ")) to {
                         dialog = null
                         saveNow()
+                        // the other version starts at the same time
+                        if (exo.duration > 0 && exo.duration != C.TIME_UNSET) repo.store.saveResume(v, exo.currentPosition, exo.duration)
                         list = list.mapIndexed { i, x -> if (i == idx) v else x }
                         autoRetries = 0; linkFrom = 0; attempt++
                     }
@@ -1210,7 +1212,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     if (phone) add((if (landscape) "Exit Fullscreen" else "Fullscreen") to { toggleLandscape(); dialog = null })
                     if (!isTv && !live) add("Move Options Bar: $barPos" to { barPos = BarFit.nextPos(barPos); repo.store.barPos = barPos; dialog = null })
                     add((if (live) "Retry Link" else "Reload Stream") to { autoRetries = 0; linkFrom = 0; attempt++; dialog = null })
-                    if (err.isNotEmpty() || live) add("Stream Details" to { dialog = "details" })
+                    if (err.isNotEmpty() && !live) add("Stream Details" to { dialog = "details" })   // live: the stream log lives in Settings
                 }
             }
             val title = when (d) { "audio" -> "Audio"; "subs" -> "Subtitles"; "subdl" -> "Download subtitles: language"; "aspect" -> "Picture"; else -> item.name }

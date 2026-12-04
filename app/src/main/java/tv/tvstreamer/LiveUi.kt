@@ -193,7 +193,8 @@ fun ChannelMenu(repo: Repo, ch: Item, @Suppress("UNUSED_PARAMETER") folder: Stri
     val next = Epg.next(repo.epg.guide[ch.id]?.progs, System.currentTimeMillis())
     ChoiceDialog(ChannelTitle.pretty(ch.name), buildList {
         if (!inPlayer && onPlay != null) add("Play" to { onClose(); onPlay() })
-        add(when {
+        // Hide / Show only exists in Channel selector mode
+        if (mode != LiveModes.DEFAULT || repo.selectorMode) add(when {
             mode == LiveModes.DEFAULT -> if (on) "Hide Channel" else "Show Channel Again"
             on -> "Remove from \"$mode\""
             else -> "Add to \"$mode\""
@@ -206,6 +207,7 @@ fun ChannelMenu(repo: Repo, ch: Item, @Suppress("UNUSED_PARAMETER") folder: Stri
         add("Rename Channel" to { page = "rename" })
         if (repo.isRenamed(ch)) add("Reset Name to ${repo.portalName(ch)}" to { repo.renameChannel(ch, null); onClose() })
         add("Channel Info" to { page = "info" })
+        add(repo.guideLabel(ch) to { repo.toggleAdult(ch); onClose() })
         if (!inPlayer && onPlay != null) add("Play with a Fresh Link" to { onClose(); onPlay() })
         addAll(extra)
     }, focusKey = ch.key + page, onClose = onClose)
@@ -223,8 +225,9 @@ fun ChannelContextMenu(repo: Repo, ch: Item, on: Boolean, onShowHide: () -> Unit
         return
     }
     // Hide / Show and Select only exist in Channel selector mode, so the everyday menu stays short
+    val guide = repo.guideLabel(ch)
     val labels = ItemContext.channelItems(on, repo.isFav(ch), repo.isRenamed(ch), inGroup = onCollapseGroup != null)
-        .filter { repo.selectorMode || (it != ItemContext.SHOW && it != ItemContext.HIDE && it != ItemContext.SELECT) }
+        .filter { repo.selectorMode || (it != ItemContext.SHOW && it != ItemContext.HIDE && it != ItemContext.SELECT) } + guide
     ChoiceDialog(ChannelTitle.pretty(named.name), listOf(AppChrome.GO_HOME to { onClose(); AppChrome.goHome() }) + labels.map { label ->
         label to {
             when (label) {
@@ -235,6 +238,7 @@ fun ChannelContextMenu(repo: Repo, ch: Item, on: Boolean, onShowHide: () -> Unit
                 ItemContext.SELECT -> { onSelect(); onClose() }
                 ItemContext.COLLAPSE_GROUP -> { onClose(); onCollapseGroup?.invoke() }
                 ItemContext.COLLAPSE_ALL -> { onClose(); onCollapseAll?.invoke() }
+                else -> { repo.toggleAdult(ch); onClose() }
             }
         }
     }, focusKey = "ch-ctx-" + ch.key + page, onClose = onClose)

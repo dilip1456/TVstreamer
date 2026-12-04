@@ -155,6 +155,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     var subSize by remember { mutableStateOf(s.subSize) }
     var aspect by remember { mutableStateOf(s.aspect) }
     var note by remember { mutableStateOf("") }
+    var showLog by remember { mutableStateOf(false) }
     var learn by remember { mutableStateOf<Pair<String, String>?>(null) }
     var wlPage by remember { mutableStateOf("") }
     var clearHist by remember { mutableStateOf(false) }
@@ -296,6 +297,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 CrashNote.last(ctx).takeIf { it.isNotEmpty() }?.let { c ->
                     SettingRow("Last crash report", c.lineSequence().firstOrNull().orEmpty()) { note = if (copyText(ctx, "Crash report", c)) "Report copied to the clipboard" else c.take(700) }
                 }
+                SettingRow("Stream log", "Recent portal and stream requests, for troubleshooting") { showLog = true }
                 SettingRow(L.CHECK_UPDATE, Updater.statusLine()) {
                     note = "Checking for updates…"
                     scope.launch { note = Updater.check(ctx, s, manual = true).ifEmpty { Updater.statusLine().ifEmpty { "Up to date" } } }
@@ -339,6 +341,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
         return
     }
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
+        if (showLog) InfoDialog("Stream log", repo.api.debugLog().ifBlank { "Nothing logged yet" }) { showLog = false }
         if (split) Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Settings", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))

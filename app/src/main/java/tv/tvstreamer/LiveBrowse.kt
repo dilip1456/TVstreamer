@@ -180,7 +180,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         val fav = repo.isFav(ch)
         ChoiceDialog(ch.name, listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
             "Channel selector mode" to { menu = null; selPop = true },
-            (if (ch.isAdult) "Remove from adult mode" else "Move to adult mode") to { menu = null; repo.toggleAdult(ch) },
+            repo.guideLabel(ch) to { menu = null; repo.toggleAdult(ch) },
             "Organize channels" to { menu = null; go(Screen.LiveOrganize) }), onClose = { menu = null })
     }
     if (selPop) {
