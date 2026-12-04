@@ -390,6 +390,20 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     }
 
     /** Chosen sort order per place (tab / grid). */
+    /**
+     * Cutoff for the "New since your last visit" row of a tab. It moves forward only after the app was away for
+     * [AWAY_MS], so reopening the app a minute later does not make the row vanish. First use looks back two days.
+     */
+    fun newCut(tab: String, now: Long): Long {
+        val last = p.getLong("visit_last_$tab", 0L)
+        var cut = p.getLong("visit_cut_$tab", 0L)
+        if (last == 0L) cut = now - 2L * 24 * 3600 * 1000
+        else if (now - last > AWAY_MS) cut = last
+        p.edit().putLong("visit_last_$tab", now).putLong("visit_cut_$tab", cut).apply()
+        return cut
+    }
+    private val AWAY_MS = 6L * 3600 * 1000
+
     fun sort(scope: String, def: String): String = p.getString("sort_$scope", def) ?: def
     fun saveSort(scope: String, v: String) { p.edit().putString("sort_$scope", v).apply() }
 

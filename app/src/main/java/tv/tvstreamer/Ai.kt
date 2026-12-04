@@ -180,6 +180,24 @@ object Ai {
      * a Like, Dislike, Already Watched or Add to Watchlist never triggers this. Pass [force] from Refresh Suggestions.
      * Never throws.
      */
+    @Volatile private var lastRefill = 0L
+    /** Everything in the row was reviewed: ask again (at most every 10 minutes) so the row fills up without a tap. */
+    suspend fun refill(repo: Repo) {
+        if (!Gemini.enabled || repo.profile == ProfileIds.ADULT || busy) return
+        if (suggested.isEmpty() || visibleFor(repo).isNotEmpty()) return
+        val now = System.currentTimeMillis()
+        if (now - lastRefill < 600_000L) return
+        lastRefill = now
+        refreshSuggested(repo, force = true)
+    }
+
+    /** When the AI gives nothing usable: the best rated titles you have not seen, so the row is rarely empty. */
+    private fun fallbackPicks(repo: Repo, skip: Set<String>): List<Item> {
+        val pool = repo.lib.everything().filter { it.kind == "vod" && !it.isEpisode() && repo.inScope(it) && it.key !in skip }
+        val groups = runCatching { repo.lib.cards(pool) }.getOrDefault(emptyList())
+        return repo.lib.sort(groups, Sorts.RATING).filter { repo.lib.ratingOf(it.best) > 0 }.take(40).map { it.best }
+    }
+
     suspend fun refreshSuggested(repo: Repo, force: Boolean = false) {
         if (repo.profile == ProfileIds.ADULT) { suggested = emptyList(); return }
         if (!Gemini.enabled) { suggested = emptyList(); return }
@@ -201,10 +219,11 @@ object Ai {
             if (lib.size < 20) return                       // library not loaded yet; tried again when it grows
             // A refresh asks for titles not suggested before (the current row counts as shown)
             val before = if (force) (shownTitles + suggested.map { titleOf(it) }).distinct().takeLast(80) else emptyList()
-            val text = withContext(Dispatchers.IO) { Gemini.generate(GeminiParse.suggestPrompt(w, f, lib, liked = liked, disliked = disliked, shown = before)) }
+            val text = withContext(Dispatchers.IO) { Gemini.generate(GeminiParse.suggestPrompt(w, f, lib, count = 40, liked = liked, disliked = disliked, shown = before)) }
             val (ids, titles) = GeminiParse.picksFromText(text)
             val skip = repo.listedKeys() + repo.store.history().map { it.key } + (if (force) shownKeys + suggested.map { it.key } else emptyList())
-            val items = AiSuggest.remaining(GeminiParse.map(ids, titles, lib), feedback, skip, emptySet())
+            var items = AiSuggest.remaining(GeminiParse.map(ids, titles, lib), feedback, skip, emptySet())
+            if (items.isEmpty()) items = AiSuggest.remaining(withContext(Dispatchers.Default) { fallbackPicks(repo, skip) }, feedback, skip, emptySet())
             if (items.isNotEmpty()) {
                 val old = suggested
                 suggested = items
@@ -219,6 +238,11 @@ object Ai {
         } catch (e: Exception) {
             lastError = e.message ?: "Gemini request failed"
             lastTry = System.currentTimeMillis(); lastTrySig = signature   // back off; no retry storm
+            if (visibleFor(repo).isEmpty()) runCatching {
+                val skip = repo.listedKeys() + repo.store.history().map { it.key }
+                val fb = AiSuggest.remaining(withContext(Dispatchers.Default) { fallbackPicks(repo, skip) }, feedback, skip, emptySet())
+                if (fb.isNotEmpty()) { suggested = fb; hadAny = true }
+            }
         } finally { busy = false; refreshing = false }
     }
 

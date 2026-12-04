@@ -193,6 +193,15 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
     val byLang = pool.groupBy { lib.itemLang(it) }
     val order = byLang.keys.sortedWith(compareBy<String> { it == Tags.OTHER }.thenByDescending { byLang[it]?.size ?: 0 })
     val out = mutableListOf<Shelf>()
+    // Top row: what the portal added since the last visit, newest first, across the followed languages; no row when nothing is new
+    run {
+        val cut = repo.store.newCut(tab, System.currentTimeMillis())
+        val fresh = lib.cards(pool.filter { it.addedMs > cut })
+        if (fresh.isNotEmpty()) {
+            val vc = fresh.associate { it.best.key to it.items.size }
+            out += Shelf("new-since:$tab", "New since your last visit", lib.sort(fresh, Sorts.ADDED).take(ROW_LIMIT).map { it.best }, "vod", versions = vc)
+        }
+    }
     for (lang in order) {
         val groups = lib.cards(byLang[lang] ?: continue)
         if (groups.isEmpty()) continue
@@ -206,6 +215,9 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
         shelf("added", "${p}Latest added", lib.sort(groups, Sorts.ADDED), "", Sorts.ADDED)
         shelf("rated", "${p}Top rated", lib.sort(groups, Sorts.RATING).filter { lib.ratingOf(it.best) > 0 }, "", Sorts.RATING)
         shelf("new", "${p}Newest releases", lib.sort(groups, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "", Sorts.YEAR)
+        // Good prints only (no CAM / TS): the newest titles you would actually watch, and the best of those
+        shelf("hd", "${p}Latest releases in HD", lib.sort(groups.filter { it.best.parsed.rank >= 4 }, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "q:hd", Sorts.YEAR)
+        shelf("k4", "${p}Latest in 4K", lib.sort(groups.filter { it.best.parsed.rank >= 6 }, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "q:4k", Sorts.YEAR)
         val genres = groups.flatMap { lib.genresOf(it.best) }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.filter { it.value >= 3 }.take(GENRE_ROWS).map { it.key }
         // Private mode: a row per age rating (TV-MA, R, NC-17 ...) inside each language, filled in as ratings are found
@@ -318,6 +330,12 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         delay(1500)
         Ai.refreshSuggested(repo)
     }
+    // Every suggestion was reviewed: quietly ask for more
+    LaunchedEffect(Ai.feedback, Ai.suggested, repo.favs, Gemini.key) {
+        if (!Gemini.enabled) return@LaunchedEffect
+        delay(2500)
+        Ai.refill(repo)
+    }
 
     // Rows are worked out off the main thread (category filters, language checks) and remembered per tab, so
     // returning to a tab shows its rows at once and D-pad moves never wait for this
@@ -336,8 +354,9 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val aiShelf = remember(Ai.suggested, Ai.feedback, Ai.hadAny, repo.favs, repo.userLists, showAdult, mode, Gemini.enabled) {
         if (!Gemini.enabled) null
         else {
-            val left = Ai.visibleFor(repo).filter { repo.inScope(it) && wantItem(it) }
-            if (left.isNotEmpty() || Ai.hadAny) Shelf("ai", "Suggested for you", left, "vod") else null
+            // 12 shown from a reserve of up to 40: reviewing a title refills the row at once; nothing left means no row
+            val left = Ai.visibleFor(repo).filter { repo.inScope(it) && wantItem(it) }.take(12)
+            if (left.isNotEmpty()) Shelf("ai", "Suggested for you", left, "vod") else null
         }
     }
     val shelves = remember(coreShelves, repo.favs, repo.userLists, repo.myListName, showAdult, mode, aiShelf) {

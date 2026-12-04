@@ -695,7 +695,12 @@ class Library(private val repo: Repo) {
 
     /** A row's filter: a genre, or "cert:R" for an age rating (Private mode). */
     fun matchesGenre(g: Group, genre: String): Boolean =
-        if (genre.startsWith("cert:")) Certs.certOf(g.best) == genre.removePrefix("cert:") else genre in genresOf(g.best)
+        when {
+            genre.startsWith("cert:") -> Certs.certOf(g.best) == genre.removePrefix("cert:")
+            genre == "q:hd" -> g.best.parsed.rank >= 4     // WEB-DL, 720p, 1080p, 4K: no CAM, TS or SD prints
+            genre == "q:4k" -> g.best.parsed.rank >= 6
+            else -> genre in genresOf(g.best)
+        }
 
     fun groupKey(i: Item): String = "${if (seriesItem(i)) "tv" else "mv"}|${Tags.norm(i.parsed.title)}"
 
