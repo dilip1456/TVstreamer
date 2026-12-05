@@ -134,14 +134,14 @@ fun BrandSplash(ready: Boolean, onDone: () -> Unit) {
     val at = readyAt.get().let { if (it >= 0L) it else null }
     val frame = SplashAnim.frame(elapsed, at)
     val tv = rememberIsTv()
-    val mark = if (tv) 200.dp else 132.dp
+    val mark = if (tv) 110.dp else 76.dp   // smaller mark, the glow around it carries the screen
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = frame.scrimAlpha }.background(Color(Brand.BG)),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(mark * 1.6f)) {
-                BrandGlow(mark * 1.45f * frame.glowScale, frame.glowAlpha)
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(mark * 2.6f)) {
+                BrandGlow(mark * 2.5f * frame.glowScale, (frame.glowAlpha * 1.3f).coerceAtMost(1f))
                 Image(
                     painterResource(R.drawable.ic_bluey_hero),
                     contentDescription = stringResource(R.string.app_name),
@@ -160,7 +160,7 @@ fun BrandSplash(ready: Boolean, onDone: () -> Unit) {
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier
                     .padding(top = if (tv) 6.dp else 4.dp)
-                    .height(if (tv) 40.dp else 28.dp)
+                    .height(if (tv) 24.dp else 18.dp)
                     .graphicsLayer { alpha = frame.wordmarkAlpha },
                 contentScale = ContentScale.Fit
             )
