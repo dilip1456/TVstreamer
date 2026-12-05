@@ -404,9 +404,9 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
             addAll(coreShelves.filter { it.key !in skip && it.key !in headIds })
         }
     }
-    // No hero banner: Home, Movies and Series open straight on the rows (Continue watching, My List, Suggested, then
-    // every row). The slide list stays as an always-empty value so the unused banner code below never shows.
-    val slides: List<HeroPick> = remember { emptyList() }
+    // Home opens on a large hero of the title last watched (Resume), then Continue watching and the rest of the rows.
+    // Movies and Series open straight on their rows.
+    val slides: List<HeroPick> = remember(mode, cont) { if (mode == "home") listOfNotNull(heroFromHistory(repo, mode)) else emptyList() }
     var heroIx by remember(mode) { mutableIntStateOf(0) }
     var heroTouched by remember { mutableLongStateOf(0L) }
     val heroPick = slides.getOrNull(heroIx.coerceIn(0, (slides.size - 1).coerceAtLeast(0)))
@@ -445,7 +445,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         if (lf == "nav" || lf == "search" || topBarFocused) return@LaunchedEffect
         if (DownFocus.shouldMoveToContent(placeholderFocused, topBarFocused)) {
             when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
-                DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { heroPlayFr.requestFocus() } }
+                DownFocus.Target.HERO -> runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { heroFr.requestFocus() } }
                 DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
                 DownFocus.Target.PLACEHOLDER -> {}
             }
@@ -453,7 +453,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         }
         if (lf == null || lf == "hero") {
             when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
-                DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { placeholderFr.requestFocus() } }
+                DownFocus.Target.HERO -> runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { placeholderFr.requestFocus() } }
                 DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
                 DownFocus.Target.PLACEHOLDER -> runCatching { placeholderFr.requestFocus() }
             }
@@ -510,7 +510,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val resumeLoad: () -> Unit = { repo.resumeLoading() }
     fun focusContent() {
         when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
-            DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { heroPlayFr.requestFocus() } }
+            DownFocus.Target.HERO -> runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { heroFr.requestFocus() } }
             DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
             DownFocus.Target.PLACEHOLDER -> runCatching { placeholderFr.requestFocus() }
         }
@@ -607,6 +607,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     slide = heroIx, slides = slides.size, onTouch = { heroTouched = System.currentTimeMillis() },
                     onStep = { d -> heroTouched = System.currentTimeMillis(); heroIx = (heroIx + d).mod(slides.size.coerceAtLeast(1)) },
                     onUp = { runCatching { navFr.requestFocus() }.onFailure { focusTop() } },
+                    onDown = { runCatching { firstRowFr.requestFocus() } },
                     onOpenMenu = if (railOnTv) ({ SideMenu.open(heroPlayFr) }) else null)
             }
             // A focusable target so Down from the top bar always has somewhere to go, even while rows are building.
@@ -656,7 +657,15 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     onMenu = { menu = shelf to it },
                     onRefresh = if (shelf.key == "ai") ({ scope.launch { Ai.refreshSuggested(repo, force = true) } }) else null,
                     onSeeAll = shelf.cat?.let { c -> { go(Screen.Grid(c, Screen.Home)) } } ?: shelf.pool?.let { p -> { go(p) } },
-                    leadFr = if (shelf.key == shelvesShown.firstOrNull()?.key) firstRowFr else null
+                    leadFr = if (shelf.key == shelvesShown.firstOrNull()?.key) firstRowFr else null,
+                    onUp = if (shelf.key == shelvesShown.firstOrNull()?.key) ({
+                        scope.launch {
+                            runCatching { state.animateScrollToItem(0) }
+                            delay(40)
+                            if (hero != null) runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { navFr.requestFocus() } }
+                            else runCatching { navFr.requestFocus() }
+                        }
+                    }) else null
                 )
             }
         }
@@ -809,13 +818,13 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
 @Composable
 private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: String, onPlay: () -> Unit, onInfo: () -> Unit, playModifier: Modifier,
                  heroModifier: Modifier = Modifier, slide: Int = 0, slides: Int = 1, onTouch: () -> Unit = {}, onStep: (Int) -> Unit = {},
-                 onUp: (() -> Unit)? = null, onOpenMenu: (() -> Unit)? = null) {
+                 onUp: (() -> Unit)? = null, onOpenMenu: (() -> Unit)? = null, onDown: (() -> Unit)? = null) {
     val meta = rememberMeta(raw)
     val item = raw.withMeta(meta)
     var fav by remember(item.key) { mutableStateOf(repo.isFav(item)) }
     val name = HeroTitle.display(item.name, meta?.title?.ifEmpty { null }, episode = item.isEpisode() || item.isEpisodeLike())
     val screenH = LocalConfiguration.current.screenHeightDp
-    val heroH = if (isTv) (screenH * 0.72f).dp.coerceIn(420.dp, 720.dp) else 280.dp
+    val heroH = if (isTv) (screenH * 0.62f).dp.coerceIn(380.dp, 640.dp) else 280.dp
     val backdrop = HeroArt.firstUrl(BackdropArt.distinct(meta?.backdrop, item.img), item.img).ifEmpty { null }
     // Full-bleed billboard on TV. Up goes to the top menu, Down reaches Play.
     // Left on a hero button moves to the previous button; Left on Play (or on the first
@@ -872,6 +881,7 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
                             when (e.key) {
                                 Key.DirectionLeft -> if (leftmost && onOpenMenu != null) { onOpenMenu.invoke(); true } else false
                                 Key.DirectionUp -> if (onUp != null) { onUp.invoke(); true } else false
+                                Key.DirectionDown -> if (onDown != null) { onDown.invoke(); true } else false
                                 else -> false
                             }
                         }
@@ -915,7 +925,7 @@ fun MetaLine(item: Item, meta: Meta? = null) {
 @Composable
 private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hPad: Dp, onOpen: (Item) -> Unit, onMenu: (Item?) -> Unit, onSeeAll: (() -> Unit)?,
                      onLeftEdge: (() -> Unit)? = null, onCardFocus: (FocusRequester) -> Unit = {}, listViewport: () -> Int = { 0 },
-                     listState: LazyListState? = null, onRefresh: (() -> Unit)? = null, leadFr: FocusRequester? = null) {
+                     listState: LazyListState? = null, onRefresh: (() -> Unit)? = null, leadFr: FocusRequester? = null, onUp: (() -> Unit)? = null) {
     // Reaching the end of a row fetches a little more (that row's category, or the row's language)
     val onEnd: () -> Unit = {
         shelf.cat?.let { repo.lib.moreInCat(it.id) } ?: shelf.pool?.let { p -> repo.lib.more(p.tab, setOf(p.lang)) }
@@ -989,6 +999,7 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
                 .onFocusChanged { if (!it.hasFocus) focusIx = -1 }
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (e.key == Key.DirectionUp && onUp != null) { onUp(); return@onPreviewKeyEvent true }
                     when (RowNav.onKey(focusIx, cardCount, when (e.key) { Key.DirectionLeft -> TabNav.Dir.LEFT; Key.DirectionRight -> TabNav.Dir.RIGHT; else -> TabNav.Dir.OTHER }, onLeftEdge != null)) {
                         RowNav.Action.NONE -> false
                         RowNav.Action.STAY -> true
