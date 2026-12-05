@@ -64,6 +64,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     val tabNow = if (tab == "All" || langTabs.any { it.first == tab }) tab else "All"
     val chans = remember(base, tabNow, chInfo) { if (tabNow == "All" || langTabs.isEmpty()) base else base.filter { langOf(it) == tabNow } }
     var railHasFocus by remember { mutableStateOf(false) }
+    var sound by remember { mutableStateOf(repo.store.previewSound) }
+    fun toggleSound() { sound = !sound; repo.store.previewSound = sound }
     // Category menu (Menu key or hold OK on a category): hide / show, reorder
     var catMenu by remember { mutableStateOf<LiveBook.Entry?>(null) }
     var reorder by remember { mutableStateOf<String?>(null) }
@@ -229,7 +231,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                     }
                 }
             }
-            PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true)
+            PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true, sound)
         }
         Rail(book, entry?.id, railW, railHasFocus, railSelFr, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart)
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
@@ -268,11 +270,14 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 mark("active", "Only active") to { repo.selectorView = "active"; menu = null },
                 mark("hidden", "Only inactive") to { repo.selectorView = "hidden"; menu = null },
                 mark("all", "Show all") to { repo.selectorView = "all"; menu = null },
+                (if (sound) "Mute mini player" else "Unmute mini player") to { toggleSound(); menu = null },
+                "Catalog Selector" to { menu = null; go(Screen.Categories) },
                 "Exit channel selector mode" to { repo.setSelector(false); menu = null }),
                 focusKey = "selector-menu", onClose = { menu = null })
         } else {
             val fav = repo.isFav(ch)
             ChoiceDialog(ch.name, listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
+                (if (sound) "Mute mini player" else "Unmute mini player") to { toggleSound(); menu = null },
                 "Catalog Selector" to { menu = null; go(Screen.Categories) },
                 "Channel selector mode" to { menu = null; repo.selectorView = "all"; repo.selectorMode = true }), onClose = { menu = null })
         }
@@ -344,7 +349,7 @@ private fun BrowseRow(ch: Item, playing: Boolean, selector: Boolean, off: Boolea
 }
 
 @Composable
-private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean) {
+private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean, sound: Boolean) {
     val minute = rememberMinute()
     // Selector mode: the channel plays in a mini player once the cursor rests on it
     var rest by remember { mutableStateOf<Item?>(null) }
@@ -363,7 +368,7 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean) {
                 if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(24.dp), ContentScale.Fit, initialsSize = 28)
                 else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
             }
-            rest?.takeIf { video && it.key == ch.key }?.let { r -> key(r.key) { MiniVideo(repo, r, { note = it }) { shown = it } } }
+            rest?.takeIf { video && it.key == ch.key }?.let { r -> key(r.key) { MiniVideo(repo, r, sound, { note = it }) { shown = it } } }
             if (video && !shown && note.isNotEmpty()) Label(note, Ts.CAPTION, Pal.Dim, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
         }
         Label(ChannelTitle.pretty(ch.name, false), Ts.ROW, Pal.Text)
@@ -382,14 +387,15 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean) {
 
 /** Small live picture of the focused channel (with sound unless turned off in Settings). Starts after the focus rests for a moment; one player, reused while browsing. */
 @Composable
-private fun MiniVideo(repo: Repo, ch: Item, onState: (String) -> Unit = {}, onShown: (Boolean) -> Unit) {
+private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) -> Unit = {}, onShown: (Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val http = remember { androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(UA).setAllowCrossProtocolRedirects(true) }
     val exo = remember {
         androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)))
-            .build().apply { volume = if (repo.store.previewSound) 1f else 0f }
+            .build().apply { volume = if (sound) 1f else 0f }
     }
+    LaunchedEffect(sound) { exo.volume = if (sound) 1f else 0f }
     DisposableEffect(exo) {
         val l = object : androidx.media3.common.Player.Listener {
             override fun onRenderedFirstFrame() { onShown(true) }
