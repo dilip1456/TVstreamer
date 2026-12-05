@@ -64,6 +64,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     val tabNow = if (tab == "All" || langTabs.any { it.first == tab }) tab else "All"
     val chans = remember(base, tabNow, chInfo) { if (tabNow == "All" || langTabs.isEmpty()) base else base.filter { langOf(it) == tabNow } }
     var railHasFocus by remember { mutableStateOf(false) }
+    val navFr = remember { FocusRequester() }
     var sound by remember { mutableStateOf(repo.store.previewSound) }
     fun toggleSound() { sound = !sound; repo.store.previewSound = sound }
     // Category menu (Menu key or hold OK on a category): hide / show, reorder
@@ -121,6 +122,19 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             if (chans.isNotEmpty()) { delay(60); focusTarget() }
         }
     }
+
+    // Back: list to the top (first channel), then the top menu (App-level), then "Exit?"
+    BackHandler(enabled = !top && !railHasFocus && reorder == null && catMenu == null && menu == null && state.firstVisibleItemIndex > 0) {
+        scope.launch {
+            runCatching { state.animateScrollToItem(0) }
+            focusKey = chans.firstOrNull()?.key; lastIdx = 0
+            delay(60); focusTarget()
+        }
+    }
+    MainBackSync(
+        isTv = true, railFocused = false, topMenuFocused = top, listState = state, closeRail = {},
+        focusTop = { scope.launch { runCatching { state.animateScrollToItem(0) }; delay(40); runCatching { navFr.requestFocus() } } }
+    )
 
     // Closing a menu puts focus back where it was: the channel row, or the category the menu was opened on
     var prevMenu by remember { mutableStateOf<Item?>(null) }
@@ -200,7 +214,9 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         TopNavBar("live", topTabs(go, onSearch), { SideMenu.open() }, { AppUi.accountMenu = true },
             Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f).onFocusChanged { top = it.hasFocus },
             chips = repo.liveLangs.orEmpty().sorted().map { langChip(it) },
-            onDown = { if (chans.isNotEmpty()) scope.launch { focusTarget() } else runCatching { railSelFr.requestFocus() } })
+            onDown = { if (chans.isNotEmpty()) scope.launch { focusTarget() } else runCatching { railSelFr.requestFocus() } }) { k ->
+            if (k == "live") Modifier.focusRequester(navFr) else Modifier
+        }
         Row(Modifier.fillMaxSize().padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, end = Layout.TV_SIDE, bottom = 16.dp)) {
             Box(Modifier.width(56.dp))   // the rail floats over the list when it opens, nothing shifts
             Column(Modifier.weight(1f).padding(end = 18.dp)) {

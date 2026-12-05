@@ -537,8 +537,8 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         // Soft cinematic wash at the top (static gradient, no blur — cheap on Fire TV). Not a second copy of the hero art.
         CinematicWash()
         androidx.activity.compose.BackHandler(enabled = !Popups.any && state.firstVisibleItemIndex > 0) {
-            scope.launch { runCatching { state.animateScrollToItem(0) } }
-            if (isTv) AppChrome.requestTop()
+            // First Back: up to the top of the page (focus on its first item). The next Back reaches the top menu.
+            scope.launch { runCatching { state.animateScrollToItem(0) }; delay(60); focusContent() }
         }
         Column(Modifier.fillMaxSize()) {
             if (AppUi.phoneNav) Spacer(Modifier.height(Layout.floatTop(false)))
