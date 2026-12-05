@@ -200,9 +200,11 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     fun toggleHere(ch: Item) {
         val i = chans.indexOfFirst { it.key == ch.key }
         val nb = chans.getOrNull(i + 1) ?: chans.getOrNull(i - 1)
-        if (nb != null) { focusKey = nb.key; lastIdx = chans.indexOf(nb) }
+        // After the channel leaves the list the next one sits at the same index (or the previous one, at the end)
+        if (nb != null) { focusKey = nb.key; lastIdx = if (i + 1 < chans.size) i else i - 1; focused = null }
         repo.toggleCh(ch)
-        scope.launch { delay(80); focusTarget() }
+        // Retry until the list has updated and the next channel really holds the cursor
+        scope.launch { repeat(6) { delay(90); if (listHasFocus && focused?.key == focusKey) return@launch; focusTarget() } }
     }
     fun selectorOk(ch: Item) {
         val now = System.currentTimeMillis()
