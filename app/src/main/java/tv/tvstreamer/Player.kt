@@ -1006,12 +1006,12 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 modifier = Modifier.onFocusChanged { infoFocused = it.hasFocus },
                 actions = if (!repo.selectorMode) null else {{
                     // 1.68: one line of Netflix-style buttons, the vertical ⋮ last (no "More"); Hide / Show is the eye
-                    val shown = repo.isOn(item)
+                    val shown = repo.chOn(item)
                     OptionsBar(buildList {
                         add(BarAction("eye", if (shown) Ic.Eye else Ic.EyeOff, if (shown) "Hide" else "Show", {
                             if (shown) {
                                 val hop = PlayerHide.afterHide(list, idx)
-                                repo.toggleOn(item)
+                                repo.toggleCh(item)
                                 toast(ctx, "Hidden")
                                 hideHold = true
                                 if (hop != null) {
@@ -1028,7 +1028,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                                 }
                                 infoTick++
                             } else {
-                                repo.toggleOn(item)
+                                repo.toggleCh(item)
                                 toast(ctx, "Shown")
                                 if (repo.selectorMode) go(idx + 1)
                                 infoTick++

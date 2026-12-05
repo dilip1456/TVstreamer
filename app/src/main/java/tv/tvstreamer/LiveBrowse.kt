@@ -47,7 +47,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         repo.liveIndex.info, repo.folders, recentKey, repo.adultVer, view, repo.liveCountries, repo.liveTypeOrder) {
         val cm = if (repo.liveCountries.isEmpty()) emptyMap() else repo.countryMap()
         val byCountry = if (cm.isEmpty()) repo.rawChannels else repo.rawChannels.filter { Countries.ok(cm[it.key].orEmpty(), repo.liveCountries) }
-        val src = if (view == "hidden") byCountry.filter { !repo.isOn(it) } else byCountry
+        val src = if (view == "hidden") byCountry.filter { "ch:${it.key}" in repo.hidden } else byCountry
         LiveBook.build(src, repo.liveCats, repo.liveOrder, if (view == "active") repo.hidden else emptySet(), repo.showAdult, repo.liveLangs,
             repo.liveIndex.info, repo.folders, repo.store.list("recent"), repo.liveTypeOrder, showHiddenTypes = view != "active")
     }
@@ -168,7 +168,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         val i = chans.indexOfFirst { it.key == ch.key }
         val nb = chans.getOrNull(i + 1) ?: chans.getOrNull(i - 1)
         if (nb != null) { focusKey = nb.key; lastIdx = chans.indexOf(nb) }
-        repo.toggleOn(ch)
+        repo.toggleCh(ch)
         scope.launch { delay(80); focusTarget() }
     }
     fun selectorOk(ch: Item) {
@@ -224,7 +224,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                         },
                         state = state, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
-                            BrowseRow(ch, playing = repo.nowPlaying == ch.key, selector = repo.selectorMode, off = repo.selectorMode && !repo.isOn(ch),
+                            BrowseRow(ch, playing = repo.nowPlaying == ch.key, selector = repo.selectorMode, off = repo.selectorMode && !repo.chOn(ch),
                                 modifier = if (ch.key == targetKey) Modifier.focusRequester(targetFr) else Modifier,
                                 onFocus = { focused = ch; focusKey = ch.key; lastIdx = i }, onOk = { if (repo.selectorMode) selectorOk(ch) else playAt(ch) }, onMenu = { menu = ch })
                         }
@@ -343,7 +343,8 @@ private fun BrowseRow(ch: Item, playing: Boolean, selector: Boolean, off: Boolea
             if (ch.num > 0) Label("${ch.num}", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.Dim)
         }
         Label(name, Ts.SECONDARY, if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.Text, Modifier.weight(1f))
-        if (selector) Label(if (off) "OFF" else "ON", Ts.CAPTION, if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.PrimaryText)
+        if (selector) androidx.compose.material3.Icon(if (off) Ic.EyeOff else Ic.Eye, if (off) "Hidden" else "Shown",
+            tint = if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.PrimaryText, modifier = Modifier.size(18.dp))
         if (playing) Label("Playing", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
     }
 }

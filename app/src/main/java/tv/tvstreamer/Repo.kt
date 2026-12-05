@@ -808,6 +808,13 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         val (type, sub, region) = LiveModes.groups(raw, catTitleOf(raw), liveIndex.info)
         return LiveModes.isVisible(raw, mode(), folders, hidden, type, sub, region)
     }
+    /** A channel is on when it is not hidden: the same rule the Live list uses, so the eye always matches what the list shows. */
+    fun chOn(ch: Item): Boolean = "ch:${ch.key}" !in hidden
+    fun toggleCh(ch: Item) {
+        val k = "ch:${ch.key}"
+        hidden = if (k in hidden) hidden - k else hidden + k
+        persistHidden(hidden)
+    }
     /** Hide / show [ch] in the current mode (Default: hide / unhide). Works even when a category group is what hid it. */
     fun toggleOn(ch: Item) {
         val raw = named(rawByKey[ch.key] ?: ch)
