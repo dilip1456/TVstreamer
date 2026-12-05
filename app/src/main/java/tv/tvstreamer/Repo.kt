@@ -21,7 +21,6 @@ private val LANGS = setOf("hindi", "english", "tamil", "telugu", "malayalam", "k
 private val YEAR = Regex("(19|20)\\d\\d")
 private val SERIES_CAT = Regex("(?i)(series|serie|séries|tv ?shows?|\\bshows?\\b|seasons?|episod|dramas?|novelas?|sitcom|anime|docuseries|k-?drama)")
 
-fun squash(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
 class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     val store = Store(ctx, profile)
@@ -379,7 +378,6 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         saveOrder(kind, ids)
     }
 
-    fun resetOrder(kind: String) = saveOrder(kind, emptyList())
 
     fun isHidden(kind: String, id: String) = if (kind == "vod") !groupOn("vod:$id") else "$kind:$id" in hidden
 
@@ -423,14 +421,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         hidden = if (k in hidden) hidden - k else hidden + k
         store.hidden = hidden
     }
-    fun isChannelHidden(i: Item) = "ch:${i.key}" in hidden
-    /** A single movie / series hidden from every row and grid (synced with the hidden set). */
-    fun isTitleHidden(i: Item) = "title:${i.key}" in hidden
-    fun toggleHideTitle(i: Item) {
-        val k = "title:${i.key}"
-        hidden = if (k in hidden) hidden - k else hidden + k
-        store.hidden = hidden; lib.version++
-    }
+
     fun hiddenTitleCount() = hidden.count { it.startsWith("title:") }
     fun unhideAllTitles() { hidden = hidden.filterNot { it.startsWith("title:") }.toSet(); store.hidden = hidden; lib.version++ }
     /** Watched = played to the end (kept in the resume list at 100 %, so it leaves Continue watching). */
@@ -603,14 +594,14 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     }
     fun renameFolder(old: String, new: String) = applyFolders(folders.rename(old, new))
     fun deleteFolder(name: String) = applyFolders(folders.delete(name))
-    fun moveFolder(name: String, step: Int) = applyFolders(folders.move(name, step))
+
     fun addToFolder(name: String, chans: List<Item>) {
         applyFolders(folders.add(name, chans.map { c -> named(rawByKey[c.key] ?: c) }))
         store.saveSort("last_folder", FolderSet.clean(name))
     }
     fun removeFromFolder(name: String, chans: List<Item>) = applyFolders(folders.remove(name, chans.map { it.key }.toSet()))
     fun removeFromFavorites(chans: List<Item>) = applyFolders(folders.removeEverywhere(chans.map { it.key }.toSet()))
-    fun moveInFolder(name: String, ch: Item, step: Int) = applyFolders(folders.moveItem(name, ch.key, step))
+
 
     // ---- Channel names ----
     /** [i] with the user's name for it (channels only). */
@@ -905,21 +896,21 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
             CatalogGroups.setOn(keys, on, mode(), folders, hidden, s)
         }
     }
-    fun toTopOfMode(ch: Item) { val m = mode(); if (m != LiveModes.DEFAULT) applyFolders(LiveModes.toTop(ch, m, folders)) }
+
 
     /** Live TV languages: null = all; else only these are listed (synced with the other language choices). */
     var liveLangs by mutableStateOf(store.langs("live"))
         private set
     var liveCollapsed by mutableStateOf(LiveCollapse.decode(store.liveCollapsed))
         private set
-    fun toggleCollapsed(keys: Collection<String>) { setCollapsed(LiveCollapse.toggle(liveCollapsed, keys)) }
+
     fun setCollapsed(keys: Set<String>) { liveCollapsed = keys; store.liveCollapsed = LiveCollapse.encode(keys) }
     var catalogFolded by mutableStateOf(LiveCollapse.decode(store.catalogFolded))
         private set
-    fun foldCatalog(keys: Set<String>) { catalogFolded = keys; store.catalogFolded = LiveCollapse.encode(keys) }
+
     var liveNavType by mutableStateOf(store.liveNavType)
         private set
-    fun rememberNavType(type: String) { if (type != liveNavType) { liveNavType = type; store.liveNavType = type } }
+
     fun chooseLiveLangs(v: Set<String>?) { liveLangs = v?.takeIf { it.isNotEmpty() }; store.saveLangs("live", liveLangs) }
 
     /** Reminders for upcoming programmes (on this device): a toast at the start time. */

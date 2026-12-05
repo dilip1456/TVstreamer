@@ -80,8 +80,7 @@ fun Row1(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, onMen
     }
 }
 
-/** The Live TV group (English, Indian, …) a category is shown under. */
-fun liveGroupOf(c: Cat): String = groupCategories(listOf(c)).keys.firstOrNull() ?: ""
+
 
 fun groupCategories(cats: List<Cat>): Map<String, List<Cat>> {
     val order = listOf("English", "Indian", "Spanish", "Portuguese", "French", "Arabic", "Asian", "European", "African", "Adult", "Other")

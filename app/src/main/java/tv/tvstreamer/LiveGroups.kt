@@ -14,8 +14,7 @@ object LiveGroups {
     )
     fun icon(type: String) = ICONS[type] ?: "📺"
 
-    /** Group keys: "f:<folder>", "recent", "t:<type>", "orig" (the portal's categories). */
-    fun folderKey(name: String) = "f:$name"
+
     fun typeKey(type: String) = "t:$type"
     const val RECENT = "recent"
     const val ORIG = "orig"
@@ -36,9 +35,7 @@ object LiveGroups {
         return LiveKind.ORDER.filter { (c[it] ?: 0) > 0 }.map { it to c.getValue(it) }
     }
 
-    /** Filter chips: values with counts, most channels first (only shown when there is a real choice). */
-    fun langCounts(items: List<Item>, info: Map<String, ChInfo>): List<Pair<String, Int>> =
-        items.groupingBy { info[it.key]?.lang ?: Tags.OTHER }.eachCount().toList().sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+
 
     fun countryCounts(items: List<Item>, catTitle: Map<String, String>): List<Pair<String, Int>> =
         items.mapNotNull { countryOf(it.name, catTitle[it.cat].orEmpty()).ifEmpty { null } }.groupingBy { it }.eachCount()

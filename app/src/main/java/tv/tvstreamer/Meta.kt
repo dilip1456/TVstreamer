@@ -149,13 +149,7 @@ object Tmdb {
 
     fun cached(item: Item): Meta? = if (!applies(item)) null else mem[cacheKey(item)]
 
-    /** Memory or disk cache only; no network. */
-    fun peek(item: Item): Meta? {
-        if (!applies(item)) return null
-        val k = cacheKey(item)
-        mem[k]?.let { return it }
-        return readDisk(k)
-    }
+
 
     private fun readDisk(k: String): Meta? = file(k)?.takeIf { it.exists() }?.let { f ->
         runCatching {
@@ -197,20 +191,7 @@ object Tmdb {
         cands(a, type)
     }
 
-    /** Use this TMDB result for the item from now on; null = "no match, use portal data". */
-    suspend fun setOverride(item: Item, c: Cand?) = withContext(Dispatchers.IO) {
-        val k = cacheKey(item)
-        val v = if (c == null) "none" else "${c.type}:${c.id}"
-        overrides[k] = v
-        runCatching { overridesFile?.writeText(JSONObject(overrides as Map<*, *>).toString()) }
-        mem.remove(k)
-        file(k)?.delete()
-        val m = runCatching { lookup(item, v) }.getOrNull()
-        if (m != null) { mem[k] = m; writeDisk(k, m, true) }
-        version++
-        onChange?.invoke()
-        m
-    }
+
 
     /** Forget the cached result for one title and look it up again. */
     suspend fun clearFor(item: Item) {
@@ -219,7 +200,6 @@ object Tmdb {
         get(item); version++
     }
 
-    fun hasOverride(item: Item) = overrides.containsKey(cacheKey(item))
 
     /** Called after a Fix match change (cloud sync). */
     @Volatile var onChange: (() -> Unit)? = null

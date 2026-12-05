@@ -55,11 +55,6 @@ object ItemContext {
         add(SELECT)
     }
 
-    fun sectionItems(folded: Boolean): List<String> = listOf(
-        if (folded) EXPAND else COLLAPSE,
-        EXPAND_ALL,
-        COLLAPSE_ALL
-    )
 
     /** Catalog Selector: Movies + Series + every Live TV type parent. */
     fun catalogCollapseAll(liveTypes: Collection<String>): Set<String> =

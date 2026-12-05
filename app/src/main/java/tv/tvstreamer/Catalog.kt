@@ -261,19 +261,7 @@ private fun OnNowStrip(repo: Repo, chans: List<Item>, hPad: androidx.compose.ui.
     }
 }
 
-/** Language and sort stay in reach while the list is scrolled (pinned under the top bar), and Back scrolls to the top first. */
-@Composable
-fun PinnedOptions(visible: Boolean, top: androidx.compose.ui.unit.Dp, items: List<Pair<String, () -> Unit>>) {
-    androidx.compose.animation.AnimatedVisibility(visible && items.isNotEmpty(),
-        modifier = Modifier.zIndex(6f),
-        enter = androidx.compose.animation.fadeIn(tween(120)) + androidx.compose.animation.slideInVertically(tween(120)) { -it / 2 },
-        exit = androidx.compose.animation.fadeOut(tween(100))) {
-        Row(Modifier.fillMaxWidth().background(Pal.Bg.copy(alpha = 0.94f)).padding(top = top).padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items.forEach { (label, act) -> PillButton(label, act, size = Ts.HEAD) }
-        }
-    }
-}
+
 
 /** Home / Movies / Series: hero banner, Continue watching, My List, then language rows (Movies / Series) or category rows. */
 @Composable
@@ -465,7 +453,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
 
     val hPad = if (isTv) 48.dp else 14.dp
     val state = remember(mode) { repo.listStates.getOrPut(screenKey) { LazyListState() } }
-    val topBarVisible by remember { derivedStateOf { TvChrome.topBarVisible(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, topBarFocused) } }
     val railOnTv = isTv && railOn
     val firstLoad = FirstLoad.of(
         FirstLoad.Kind.HOME,

@@ -179,7 +179,6 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     // Which link strategy to start from, and which one gave the current URL (see Stalker.link)
     var linkFrom by remember { mutableIntStateOf(0) }
     var linkUsed by remember { mutableIntStateOf(0) }
-    var showLog by remember { mutableStateOf(false) }
     // Live streams whose address does not say HLS / TS: play the same link again as HLS, then as plain TS
     var mimeTry by remember { mutableIntStateOf(0) }
     var zapDir by remember { mutableIntStateOf(0) }          // +1 / -1 when the channel was reached by zapping (auto-skip keeps going)
@@ -234,7 +233,6 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     val rootFr = remember { FocusRequester() }
     val playFr = remember { FocusRequester() }
     val seekFr = remember { FocusRequester() }
-    val retryFr = remember { FocusRequester() }
     val upNextFr = remember { FocusRequester() }
     val hideShowFr = remember { FocusRequester() }
 

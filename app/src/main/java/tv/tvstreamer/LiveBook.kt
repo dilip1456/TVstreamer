@@ -18,7 +18,6 @@ object LiveBook {
         fun find(id: String?): Entry? = entries.firstOrNull { it.id == id }
     }
 
-    fun folderId(name: String) = "fav:$name"
     fun catId(id: String) = "cat:$id"
     fun typeId(t: String) = "type:$t"
     /** Real categories, in the order they are listed on the left. */

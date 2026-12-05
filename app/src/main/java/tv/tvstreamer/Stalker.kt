@@ -507,7 +507,6 @@ class Stalker(private val store: Store) {
         }
     } catch (e: Exception) { Probe(null, null, null, url, e.javaClass.simpleName) }
 
-    fun portalOriginPublic(): String = portalOrigin()
 
     fun debugLog(): String = synchronized(log) { log.joinToString("\n\n") }.ifEmpty { "No portal replies yet. Play something first." }
 

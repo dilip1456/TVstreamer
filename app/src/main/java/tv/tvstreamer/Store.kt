@@ -128,14 +128,6 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         p.edit().putString("resume", out.toString()).apply()
     }
 
-    fun resumePos(i: Item): Long {
-        val a = resumeArray()
-        for (x in 0 until a.length()) {
-            val o = a.getJSONObject(x)
-            if ("${o.getString("k")}:${o.getString("i")}" == i.key) return o.optLong("p")
-        }
-        return 0L
-    }
 
     fun continueList(): List<Pair<Item, Long>> {
         val a = resumeArray()

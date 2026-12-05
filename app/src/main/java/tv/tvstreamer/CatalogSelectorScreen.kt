@@ -139,7 +139,6 @@ fun CatalogSelectorScreen(repo: Repo, go: (Screen) -> Unit) {
         if (runCatching { firstFr.requestFocus() }.isFailure) runCatching { navFr.requestFocus() }
     }
 
-    val mode = repo.mode()
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
         CinematicWash()
         Column(Modifier.fillMaxSize().padding(horizontal = if (tv) 40.dp else 14.dp, vertical = if (tv) 18.dp else 10.dp)) {

@@ -22,12 +22,7 @@ import kotlinx.coroutines.delay
 /** Keys of the channels picked in selection mode (null = not selecting). Cards show a tick for them. */
 val LocalPicked = compositionLocalOf<Set<String>?> { null }
 
-/** The channel as a card shows it: with a tick in selection mode. */
-@Composable
-fun pickShown(ch: Item): Item {
-    val sel = LocalPicked.current ?: return ch
-    return if (ch.key in sel) ch.copy(name = "✓ " + ch.name) else ch
-}
+
 
 /** Text entry dialog (new folder, rename): Done on the keyboard or the button saves; Back cancels. */
 @Composable

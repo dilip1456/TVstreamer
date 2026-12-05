@@ -9,7 +9,6 @@ object LiveCollapse {
     /** Parent-type key, distinct from a section key such as "Sports/Cricket". */
     fun typeKey(type: String) = "$type/*"
 
-    fun isTypeCollapsed(type: String, collapsed: Set<String>) = typeKey(type) in collapsed
 
     /**
      * Whether a type shows a header for each of its [sections]. A lone section whose label is the type name

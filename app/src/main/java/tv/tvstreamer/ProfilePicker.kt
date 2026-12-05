@@ -51,7 +51,6 @@ fun ProfilePicker(ps: ProfileStore, onCommon: () -> Repo, onPick: (String) -> Un
     var confirmDelete by remember { mutableStateOf<Profile?>(null) }
     val kb = LocalSoftwareKeyboardController.current
     val firstFr = remember { FocusRequester() }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     var view by remember { mutableStateOf("picker") }   // picker, common (Google account, endpoint, MAC, serial), account
     fun reload() { list = ps.list() }
     // A profile change is pushed to Google at once (merged per profile, newest action wins), so the other devices see it

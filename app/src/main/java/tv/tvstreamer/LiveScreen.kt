@@ -121,7 +121,6 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     // Keep a list state named like the old one so chrome "at top" still works
     val state = chState
     var topBarFocused by remember { mutableStateOf(false) }
-    val topBarVisible by remember { derivedStateOf { TvChrome.topBarVisible(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, topBarFocused) } }
     val firstLoad = FirstLoad.of(
         FirstLoad.Kind.LIVE,
         hasPortal = repo.store.portal.isNotBlank() && repo.store.mac.isNotBlank(),
@@ -177,7 +176,6 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     var placeholderFocused by remember { mutableStateOf(false) }
     val actionFr = remember { FocusRequester() }
     SideEffect { SideMenu.fallback = actionFr }
-    val openRail: () -> Unit = { SideMenu.open() }
     val catFrs = remember { HashMap<String, FocusRequester>() }
     fun catFr(k: String) = catFrs.getOrPut(k) { FocusRequester() }
     val chFrs = remember { HashMap<String, FocusRequester>() }
@@ -680,7 +678,6 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     }
 }
 
-private fun sectionTitle(s: LiveModes.Section): String = LiveOverlay.title(s.type, GroupTitle.display(s.label, s.type))
 
 /**
  * Hold OK / Enter on the focused row (Fire TV and D-pad): fires [onHold] after a short repeat, and swallows
@@ -702,56 +699,7 @@ private fun holdOkKey(e: androidx.compose.ui.input.key.KeyEvent, held: Boolean, 
     }
 }
 
-@Composable
-private fun TypeHeader(type: String, count: Int, folded: Boolean, tv: Boolean, modifier: Modifier, onToggle: () -> Unit, onMenu: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
-    var held by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(Radii.row)
-    val ring by androidx.compose.animation.core.animateFloatAsState(if (f) 1f else 0f, Motion.spec(), label = "typeRing")
-    // Styled like a catalog row title: the type name large and white, the count quiet, a small fold chevron
-    Row(Modifier.fillMaxWidth().background(Pal.Bg).padding(top = if (tv) Layout.L else Layout.M, bottom = Layout.XS).then(modifier).popupOpener()
-            .onFocusChanged { f = it.isFocused }
-            .onPreviewKeyEvent { e -> holdOkKey(e, held, { held = it }, onMenu) }
-            .onKeyEvent { e -> if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onMenu(); true } else false }
-            .focusRing(ring, shape)
-            .clip(shape).background(if (f) Pal.FocusBg else Color.Transparent)
-            .combinedClickable(onClick = onToggle, onLongClick = onMenu)
-            .padding(horizontal = Layout.M, vertical = if (tv) 6.dp else 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Layout.M)) {
-        androidx.compose.material3.Text(type, color = if (f) Pal.OnFocusPill else Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Label("$count", Ts.SECONDARY, Pal.Dim)
-        Spacer(Modifier.weight(1f))
-        Label(if (folded) "›" else "⌄", Ts.ROW, if (f) Pal.OnFocusPill else Pal.Dim)
-    }
-}
 
-@Composable
-private fun SectionHeader(s: LiveModes.Section, folded: Boolean, tv: Boolean, modifier: Modifier, onToggle: () -> Unit, onMenu: () -> Unit,
-                          underType: Boolean = false) {
-    var f by remember { mutableStateOf(false) }
-    var held by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(Radii.row)
-    val ring by androidx.compose.animation.core.animateFloatAsState(if (f) 1f else 0f, Motion.spec(), label = "secRing")
-    // Focusable header: OK / click folds the section; hold OK (TV) / long-press / Menu opens the group menu.
-    Row(Modifier.fillMaxWidth().background(Pal.Bg).padding(top = Layout.S, bottom = 2.dp).then(modifier).popupOpener()
-            .onFocusChanged { f = it.isFocused }
-            .onPreviewKeyEvent { e -> holdOkKey(e, held, { held = it }, onMenu) }
-            .onKeyEvent { e -> if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onMenu(); true } else false }
-            .focusRing(ring, shape)
-            .clip(shape).background(if (f) Pal.FocusBg else Color.Transparent)
-            .combinedClickable(onClick = onToggle, onLongClick = onMenu)
-            .padding(start = Layout.M, end = Layout.M, top = if (tv) 6.dp else 5.dp, bottom = if (tv) 6.dp else 5.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Layout.S)) {
-        val title = if (underType || !s.label.equals(s.type, true)) s.label else s.type
-        androidx.compose.material3.Text(if (underType) title else "${s.type}  ·  $title".takeIf { !s.label.equals(s.type, true) } ?: s.type,
-            color = Pal.Text2, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Label("${s.rows.size}", Ts.CAPTION, Pal.Dim)
-        Spacer(Modifier.weight(1f))
-        Label(if (folded) "›" else "⌄", Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Dim)
-    }
-}
 
 /**
  * One channel: number badge, logo, clean name, a small language tag, and a compact Hide / Show chip.
