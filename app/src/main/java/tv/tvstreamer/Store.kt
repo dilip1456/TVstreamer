@@ -359,6 +359,11 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         set(v) { p.edit().putString("keymap", v).apply() }
 
     /** Languages picked for a tab ("movies" / "series"). null = never chosen (show everything). */
+    /** The order of the Live TV categories on the left (News, Sports ...), as set with Reorder category. */
+    var liveTypeOrder: List<String>
+        get() = (p.getString("live_type_order", "") ?: "").split("|").filter { it.isNotEmpty() }
+        set(v) { p.edit().putString("live_type_order", v.joinToString("|")).apply() }
+
     /** Collapsed Live TV sections (1.56) and type parents (Sports, News, and the rest). */
     var liveCollapsed: String
         get() = p.getString("live_collapsed", "").orEmpty()

@@ -466,6 +466,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         liveOrder = store.catOrder("itv")
         Theme.mode = store.theme
         liveLangs = store.langs("live")?.takeIf { it.isNotEmpty() }
+        liveTypeOrder = store.liveTypeOrder
         showAdult = store.showAdult
         syncTick++
     }
@@ -901,6 +902,15 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     /** Live TV languages: null = all; else only these are listed (synced with the other language choices). */
     var liveLangs by mutableStateOf(store.langs("live"))
         private set
+    /** Live TV categories: hidden ones are kept in the hidden set ("ltype:News"), the order is saved per profile. */
+    var liveTypeOrder by mutableStateOf(store.liveTypeOrder)
+        private set
+    fun setLiveTypeOrder(v: List<String>) { liveTypeOrder = v; store.liveTypeOrder = v }
+    fun toggleLiveType(t: String) {
+        val k = "ltype:$t"
+        hidden = if (k in hidden) hidden - k else hidden + k
+        persistHidden(hidden)
+    }
     var liveCollapsed by mutableStateOf(LiveCollapse.decode(store.liveCollapsed))
         private set
 

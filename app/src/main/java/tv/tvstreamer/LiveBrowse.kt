@@ -44,12 +44,12 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     // The normal list is always Only active; All and Only hidden exist only inside channel selector mode
     val view = if (repo.selectorMode) repo.selectorView else "active"
     val book = remember(repo.rawChannels, repo.liveCats, repo.liveOrder, repo.hidden, repo.showAdult, repo.liveLangs,
-        repo.liveIndex.info, repo.folders, recentKey, repo.adultVer, view, repo.liveCountries) {
+        repo.liveIndex.info, repo.folders, recentKey, repo.adultVer, view, repo.liveCountries, repo.liveTypeOrder) {
         val cm = if (repo.liveCountries.isEmpty()) emptyMap() else repo.countryMap()
         val byCountry = if (cm.isEmpty()) repo.rawChannels else repo.rawChannels.filter { Countries.ok(cm[it.key].orEmpty(), repo.liveCountries) }
         val src = if (view == "hidden") byCountry.filter { !repo.isOn(it) } else byCountry
         LiveBook.build(src, repo.liveCats, repo.liveOrder, if (view == "active") repo.hidden else emptySet(), repo.showAdult, repo.liveLangs,
-            repo.liveIndex.info, repo.folders, repo.store.list("recent"))
+            repo.liveIndex.info, repo.folders, repo.store.list("recent"), repo.liveTypeOrder, showHiddenTypes = view != "active")
     }
     var sel by remember { mutableStateOf(repo.store.cacheRead("live_last_cat.txt")?.trim()?.takeIf { it.isNotEmpty() }) }
     val entry = book.find(sel) ?: LiveBook.start(book, sel)
@@ -64,6 +64,20 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     val tabNow = if (tab == "All" || langTabs.any { it.first == tab }) tab else "All"
     val chans = remember(base, tabNow, chInfo) { if (tabNow == "All" || langTabs.isEmpty()) base else base.filter { langOf(it) == tabNow } }
     var railHasFocus by remember { mutableStateOf(false) }
+    // Category menu (Menu key or hold OK on a category): hide / show, reorder
+    var catMenu by remember { mutableStateOf<LiveBook.Entry?>(null) }
+    var reorder by remember { mutableStateOf<String?>(null) }
+    var orderBefore by remember { mutableStateOf<List<String>?>(null) }
+    fun moveType(step: Int) {
+        val id = reorder ?: return
+        val names = book.entries.filter { it.kind == LiveBook.Kind.CATEGORY }.map { it.title }
+        val me = book.entries.firstOrNull { it.id == id }?.title ?: return
+        val i = names.indexOf(me); val j = i + step
+        if (i < 0 || j !in names.indices) return
+        val n = names.toMutableList(); n[i] = n[j]; n[j] = me
+        repo.setLiveTypeOrder(n)
+    }
+    BackHandler(enabled = reorder != null) { orderBefore?.let { repo.setLiveTypeOrder(it) }; reorder = null }
     var top by remember { mutableStateOf(false) }
     var listHasFocus by remember { mutableStateOf(false) }
     val targetFr = remember { FocusRequester() }
@@ -217,10 +231,20 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             }
             PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true)
         }
-        Rail(book, entry?.id, railW, railHasFocus, railSelFr, Modifier.align(Alignment.TopStart)
+        Rail(book, entry?.id, railW, railHasFocus, railSelFr, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart)
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
             .onFocusChanged { railHasFocus = it.hasFocus }
             .onPreviewKeyEvent { e ->
+                if (reorder != null) {
+                    // Reordering: Up / Down move the category, OK keeps it where it is
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { moveType(-1); return@onPreviewKeyEvent true }
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { moveType(1); return@onPreviewKeyEvent true }
+                    if (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) {
+                        if (e.type == KeyEventType.KeyUp) { reorder = null; orderBefore = null }
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent e.key == Key.DirectionLeft || e.key == Key.DirectionRight
+                }
                 // Left from the categories opens the main menu (same as the other tabs)
                 if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { SideMenu.open(); true }
                 // Right goes back to the channel you were on, not the row beside the category
@@ -229,6 +253,12 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             }) { e -> pick(e) }
     }
 
+    catMenu?.let { e ->
+        ChoiceDialog(e.title, listOf(
+            (if (e.off) "Show category" else "Hide category") to { catMenu = null; repo.toggleLiveType(e.title) },
+            "Reorder category" to { catMenu = null; orderBefore = repo.liveTypeOrder; reorder = e.id; runCatching { railSelFr.requestFocus() } }),
+            focusKey = "cat-menu", onClose = { catMenu = null })
+    }
     menu?.let { ch ->
         if (repo.selectorMode) {
             // Channel selector mode: the menu is only about what the list shows
@@ -256,7 +286,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 }
 
 @Composable
-private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
+private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, moving: String?, onMenu: (LiveBook.Entry) -> Unit, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
     Column(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(Radii.panel))
         .background(if (open) Pal.Surface.copy(alpha = 0.97f) else Pal.Surface.copy(alpha = 0.55f)).padding(vertical = 4.dp)) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -266,15 +296,17 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(Radii.row))
                     .then(if (on) Modifier.focusRequester(selFr) else Modifier)
                     .onFocusChanged { f = it.isFocused }
-                    .background(if (f) Pal.FocusBg else if (on) Pal.Soft else androidx.compose.ui.graphics.Color.Transparent)
-                    .combinedClickable(onClick = { onPick(e) })
+                    .onKeyEvent { k -> if (k.type == KeyEventType.KeyUp && k.key == Key.Menu) { onMenu(e); true } else false }
+                    .background(if (moving == e.id) Pal.Accent else if (f) Pal.FocusBg else if (on) Pal.Soft else androidx.compose.ui.graphics.Color.Transparent)
+                    .combinedClickable(onClick = { if (moving == null) onPick(e) }, onLongClick = { if (moving == null) onMenu(e) })
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
                         Label(if (e.kind == LiveBook.Kind.FOLDER) "★" else e.title.take(1).uppercase(), Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
                     }
                     if (open) {
-                        Label(e.title, Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Text, Modifier.weight(1f))
+                        Label((if (moving == e.id) "↕ " else "") + e.title + (if (e.off) "  (hidden)" else ""), Ts.SECONDARY,
+                            if (moving == e.id || f) Pal.OnFocusPill else if (e.off) Pal.Dim.copy(alpha = 0.55f) else Pal.Text, Modifier.weight(1f))
                         Label("${e.count}", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.Dim)
                     }
                 }
