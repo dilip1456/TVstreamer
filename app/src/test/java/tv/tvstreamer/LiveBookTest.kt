@@ -13,8 +13,8 @@ class LiveBookTest {
     private val info = mapOf(all[0].key to ChInfo(LiveKind.NEWS, "English"), all[1].key to ChInfo(LiveKind.NEWS, "English"),
         all[2].key to ChInfo(LiveKind.SPORTS, "English"), all[3].key to ChInfo(LiveKind.ADULT, "English"))
 
-    private fun book(hidden: Set<String> = emptySet(), recent: List<Item> = emptyList(), adult: Boolean = false) =
-        LiveBook.build(all, cats, emptyList(), hidden, adult, null, info, FolderSet(), recent)
+    private fun book(hidden: Set<String> = emptySet(), folders: FolderSet = FolderSet(), adult: Boolean = false) =
+        LiveBook.build(all, cats, emptyList(), hidden, adult, null, info, folders)
 
     @Test fun listedByRealTypeAndAdultHidden() {
         val b = book()
@@ -38,16 +38,16 @@ class LiveBookTest {
         assertEquals("type:News", LiveBook.start(b, "gone")?.id)
     }
 
-    @Test fun recentListedOnceAndFirst() {
-        val b = book(recent = listOf(all[0], all[0], all[3]))
-        assertEquals("recent", b.entries.first().id)
-        assertEquals(listOf("a"), b.channelsOf(LiveBook.RECENT).map { it.id })
+    @Test fun favouritesListedOnceAndFirst() {
+        val b = book(folders = FolderSet().add("My", listOf(all[0], all[0], all[3])))
+        assertEquals("fav", b.entries.first().id)
+        assertEquals(listOf("a"), b.channelsOf(LiveBook.FAV).map { it.id })
         assertNull(b.find("nope"))
     }
 
     @Test fun duplicateChannelsAreListedOnce() {
         val dup = listOf(ch("a", "1", 5), ch("a", "1", 5), ch("b", "1", 2))
-        val b = LiveBook.build(dup, cats, emptyList(), emptySet(), false, null, info, FolderSet(), emptyList())
+        val b = LiveBook.build(dup, cats, emptyList(), emptySet(), false, null, info, FolderSet())
         assertEquals(2, b.channelsOf("type:News").size)
         assertEquals(2, b.entries.first().count)
     }

@@ -6,11 +6,11 @@ package tv.tvstreamer
  * so opening the screen never sorts or classifies the whole list.
  */
 object LiveBook {
-    const val RECENT = "recent"
+    const val FAV = "fav"
 
-    enum class Kind { FOLDER, RECENT, CATEGORY }
+    enum class Kind { FOLDER, CATEGORY }
 
-    /** [id] is the stable key used to remember the last category: "fav:<name>", "recent" or "cat:<id>". */
+    /** [id] is the stable key used to remember the last category: "fav" or "type:<Name>". */
     data class Entry(val id: String, val title: String, val kind: Kind, val count: Int, val off: Boolean = false)
 
     class Book(val entries: List<Entry>, private val byEntry: Map<String, List<Item>>) {
@@ -26,7 +26,7 @@ object LiveBook {
 
     fun build(
         channels: List<Item>, cats: List<Cat>, catOrder: List<String>, hidden: Set<String>, showAdult: Boolean,
-        langs: Set<String>?, info: Map<String, ChInfo>, folders: FolderSet, recent: List<Item>,
+        langs: Set<String>?, info: Map<String, ChInfo>, folders: FolderSet,
         typeOrder: List<String> = emptyList(), showHiddenTypes: Boolean = false
     ): Book {
         val visible = LiveModel.visibleCats(cats, catOrder, hidden)
@@ -35,9 +35,9 @@ object LiveBook {
         val ok = { c: Item -> c.kind == "itv" && AdultContent.listOk(c.isAdult, showAdult) && "ch:${c.key}" !in hidden && LiveModes.langOk(c, langs, info) }
         val map = LinkedHashMap<String, List<Item>>()
         val entries = ArrayList<Entry>()
-        // No folders or modes: Recent first, then the real types. What is on or off is kept per profile.
-        val rec = recent.filter { it.kind == "itv" && ok(it) }.distinctBy { it.key }
-        if (rec.isNotEmpty()) { map[RECENT] = rec; entries += Entry(RECENT, "Recent", Kind.RECENT, rec.size) }
+        // Favourites first (every favourite channel, one list), then the real types. What is on or off is kept per profile.
+        val favs = folders.channels().filter { ok(it) }.distinctBy { it.key }
+        if (favs.isNotEmpty()) { map[FAV] = favs; entries += Entry(FAV, "Favourites", Kind.FOLDER, favs.size) }
         val byType = HashMap<String, MutableList<Item>>()
         for (c in channels) if (c.cat in catIds && ok(c)) {
             val t = LiveModes.groups(c, titles[c.cat].orEmpty(), info).first
@@ -56,9 +56,6 @@ object LiveBook {
         return Book(entries, map)
     }
 
-    /** Where the list opens: favourites first, else the last watched category, else the first entry. */
-    fun start(book: Book, last: String?): Entry? {
-        book.entries.firstOrNull { it.kind == Kind.FOLDER }?.let { return it }
-        return book.find(last) ?: book.entries.firstOrNull()
-    }
+    /** Where the list opens: the last category, else the first entry. */
+    fun start(book: Book, last: String?): Entry? = book.find(last) ?: book.entries.firstOrNull()
 }

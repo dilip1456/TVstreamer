@@ -1247,7 +1247,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
  * opened it (see PopupFrame). There is no Close row; Exit (where offered) still confirms before leaving the app.
  */
 @Composable
-fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: Any? = title, onClose: () -> Unit) {
+fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: Any? = title, hint: String = "", onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(focusKey, opts.size) { delay(60); runCatching { first.requestFocus() } }
     PopupFrame(onClose, alignment = Alignment.CenterEnd) {
@@ -1260,11 +1260,13 @@ fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: 
             Text(title, color = Pal.Text2, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).then(if (opts.isEmpty()) Modifier.focusRequester(first).focusable() else Modifier))
             Spacer(Modifier.height(2.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(opts) { i, (label, action) ->
                     MenuEntry(label, action, if (i == 0) Modifier.focusRequester(first) else Modifier)
                 }
             }
+            if (hint.isNotEmpty()) Text(hint, color = Pal.Dim, fontSize = Ts.CAPTION.sp, lineHeight = (Ts.CAPTION + 4).sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
         }
     }
 }
