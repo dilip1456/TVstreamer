@@ -28,6 +28,8 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 
 /**
  * Live TV for TV screens (2.0): a slim category rail that collapses once a category is picked, a lean channel list of
@@ -52,7 +54,16 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     var selPop by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(repo.store.cacheRead("live_last_cat.txt")?.trim()?.takeIf { it.isNotEmpty() }) }
     val entry = book.find(sel) ?: LiveBook.start(book, sel)
-    val chans = remember(entry?.id, book) { entry?.let { book.channelsOf(it.id) }.orEmpty() }
+    val base = remember(entry?.id, book) { entry?.let { book.channelsOf(it.id) }.orEmpty() }
+    // Selector mode: each category is split into tabs by language (switch with Left / Right)
+    val chInfo = repo.liveIndex.info
+    fun langOf(c: Item) = chInfo[c.key]?.lang?.takeIf { it.isNotBlank() } ?: "Other"
+    val langTabs = remember(base, chInfo, repo.selectorMode) {
+        if (!repo.selectorMode) emptyList() else base.groupingBy { langOf(it) }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+    var tab by remember(entry?.id) { mutableStateOf("All") }
+    val tabNow = if (tab == "All" || langTabs.any { it.first == tab }) tab else "All"
+    val chans = remember(base, tabNow, chInfo) { if (tabNow == "All" || langTabs.isEmpty()) base else base.filter { langOf(it) == tabNow } }
     var railHasFocus by remember { mutableStateOf(false) }
     var top by remember { mutableStateOf(false) }
     var listHasFocus by remember { mutableStateOf(false) }
@@ -86,6 +97,13 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         focusKey = (playing ?: chans.firstOrNull())?.key
         lastIdx = chans.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
         if (chans.isNotEmpty()) { delay(60); focusTarget() }
+    }
+
+    LaunchedEffect(tabNow) {
+        if (tabNow != "All" || tab != "All") {
+            focused = null; focusKey = chans.firstOrNull()?.key; lastIdx = 0
+            if (chans.isNotEmpty()) { delay(60); focusTarget() }
+        }
     }
 
     // The focused row left the list (removed from favourites, hidden) and nothing else holds focus: take it back
@@ -128,6 +146,22 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         play(chans, i)
     }
 
+    // Selector mode: one OK plays, a quick second OK turns the channel on or off and moves to the next one
+    var pendingPlay by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var lastOk by remember { mutableStateOf(0L to "") }
+    fun toggleHere(ch: Item) {
+        val i = chans.indexOfFirst { it.key == ch.key }
+        val nb = chans.getOrNull(i + 1) ?: chans.getOrNull(i - 1)
+        if (nb != null) { focusKey = nb.key; lastIdx = chans.indexOf(nb) }
+        repo.toggleOn(ch)
+        scope.launch { delay(80); focusTarget() }
+    }
+    fun selectorOk(ch: Item) {
+        val now = System.currentTimeMillis()
+        if (lastOk.second == ch.key && now - lastOk.first < 400) { pendingPlay?.cancel(); lastOk = 0L to ""; toggleHere(ch) }
+        else { lastOk = now to ch.key; pendingPlay?.cancel(); pendingPlay = scope.launch { delay(400); playAt(ch) } }
+    }
+
     // Back from the list opens the categories; from there Back behaves as on the other tabs (top bar, then exit)
 
     // No width animation: re-measuring the category list on every frame is what made the rail feel slow
@@ -143,6 +177,17 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 Label(entry?.title ?: "Live TV", Ts.TITLE, Pal.Text)
                 Label(if (entry == null) "" else "${entry.count} channels", Ts.SECONDARY, Pal.Dim)
                 repo.liveLangs?.takeIf { it.isNotEmpty() }?.let { Label("Languages: " + it.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 2) }
+                if (langTabs.size > 1) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        (listOf("All" to base.size) + langTabs).forEach { (n, c) ->
+                            val on = n == tabNow
+                            Label("$n  $c", Ts.CAPTION, if (on) Pal.OnFocusPill else Pal.Dim,
+                                Modifier.clip(RoundedCornerShape(50)).background(if (on) Pal.Accent else Pal.Soft).padding(horizontal = 10.dp, vertical = 3.dp))
+                        }
+                        Label("◀ ▶", Ts.CAPTION, Pal.Dim)
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 if (entry == null) {
                     Label(if (repo.status.isNotBlank()) repo.status else "Loading channels…", Ts.ROW, Pal.Dim)
@@ -150,20 +195,26 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                     LazyColumn(Modifier.fillMaxSize().onFocusChanged { listHasFocus = it.hasFocus }
                         .onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            if (repo.selectorMode && langTabs.size > 1 && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
+                                val names = listOf("All") + langTabs.map { it.first }
+                                val n = names.indexOf(tabNow) + (if (e.key == Key.DirectionRight) 1 else -1)
+                                if (n in names.indices) { tab = names[n]; return@onPreviewKeyEvent true }
+                                if (e.key == Key.DirectionRight) return@onPreviewKeyEvent true
+                            }
                             val code = e.nativeKeyEvent.keyCode
                             val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
                             if (d >= 0 && jump.length < 4) { jump += d; true } else false
                         },
                         state = state, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
-                            BrowseRow(ch, playing = repo.nowPlaying == ch.key,
+                            BrowseRow(ch, playing = repo.nowPlaying == ch.key, selector = repo.selectorMode, off = repo.selectorMode && !repo.isOn(ch),
                                 modifier = if (ch.key == targetKey) Modifier.focusRequester(targetFr) else Modifier,
-                                onFocus = { focused = ch; focusKey = ch.key; lastIdx = i }, onOk = { playAt(ch) }, onMenu = { menu = ch })
+                                onFocus = { focused = ch; focusKey = ch.key; lastIdx = i }, onOk = { if (repo.selectorMode) selectorOk(ch) else playAt(ch) }, onMenu = { menu = ch })
                         }
                     }
                 }
             }
-            PreviewPane(repo, focused ?: chans.firstOrNull(), jump)
+            PreviewPane(repo, focused ?: chans.firstOrNull(), jump, repo.selectorMode)
         }
         Rail(book, entry?.id, railW, railHasFocus, railSelFr, Modifier.align(Alignment.TopStart)
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
@@ -176,7 +227,9 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 
     menu?.let { ch ->
         val fav = repo.isFav(ch)
-        ChoiceDialog(ch.name, listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
+        ChoiceDialog(ch.name, listOfNotNull(
+            if (repo.selectorMode) ((if (repo.isOn(ch)) "Hide channel" else "Show channel") to { menu = null; toggleHere(ch) }) else null,
+            (if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
             "Channel selector mode" to { menu = null; selPop = true },
             repo.guideLabel(ch) to { menu = null; repo.toggleAdult(ch) },
             "Organize channels" to { menu = null; go(Screen.LiveOrganize) }), onClose = { menu = null })
@@ -228,7 +281,7 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
 }
 
 @Composable
-private fun BrowseRow(ch: Item, playing: Boolean, modifier: Modifier, onFocus: () -> Unit, onOk: () -> Unit, onMenu: () -> Unit) {
+private fun BrowseRow(ch: Item, playing: Boolean, selector: Boolean, off: Boolean, modifier: Modifier, onFocus: () -> Unit, onOk: () -> Unit, onMenu: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
     val name = remember(ch.name) { ChannelTitle.pretty(ch.name, false) }
@@ -249,14 +302,18 @@ private fun BrowseRow(ch: Item, playing: Boolean, modifier: Modifier, onFocus: (
         Box(Modifier.widthIn(min = 30.dp), contentAlignment = Alignment.CenterEnd) {
             if (ch.num > 0) Label("${ch.num}", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.Dim)
         }
-        Label(name, Ts.SECONDARY, if (f) Pal.OnFocusPill else Pal.Text, Modifier.weight(1f))
+        Label(name, Ts.SECONDARY, if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.Text, Modifier.weight(1f))
+        if (selector) Label(if (off) "OFF" else "ON", Ts.CAPTION, if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.PrimaryText)
         if (playing) Label("Playing", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
     }
 }
 
 @Composable
-private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
+private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean) {
     val minute = rememberMinute()
+    // Selector mode: the channel plays in a mini player once the cursor rests on it
+    var rest by remember { mutableStateOf<Item?>(null) }
+    LaunchedEffect(ch?.key, video) { rest = null; if (video) { delay(500); rest = ch } }
     Column(Modifier.width(340.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.panel)).background(Pal.Surface.copy(alpha = 0.55f)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (jump.isNotEmpty()) Label("Go to channel $jump", Ts.ROW, Pal.PrimaryText)
@@ -264,9 +321,13 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String) {
         val progs = repo.epg.guide[ch.id]?.progs
         val now = Epg.now(progs, minute)
         val next = Epg.next(progs, minute)
-        Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(Radii.card)).background(Pal.Card), contentAlignment = Alignment.Center) {
-            if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(24.dp), ContentScale.Fit, initialsSize = 28)
-            else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
+        Box(Modifier.fillMaxWidth().height(if (video) 170.dp else 90.dp).clip(RoundedCornerShape(Radii.card)).background(Pal.Card), contentAlignment = Alignment.Center) {
+            var shown by remember(rest?.key) { mutableStateOf(false) }
+            if (!shown) {
+                if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(24.dp), ContentScale.Fit, initialsSize = 28)
+                else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
+            }
+            rest?.takeIf { video && it.key == ch.key }?.let { r -> key(r.key) { MiniVideo(repo, r) { shown = it } } }
         }
         Label(ChannelTitle.pretty(ch.name, false), Ts.ROW, Pal.Text)
         Label(if (now != null) "NOW  ${hhmm(now.start)} to ${hhmm(now.stop)}" else "NOW", Ts.CAPTION, Pal.Dim)

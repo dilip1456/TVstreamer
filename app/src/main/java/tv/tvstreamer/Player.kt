@@ -1041,9 +1041,10 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                         if (phone) add(BarAction("fs", if (landscape) Ic.FullscreenExit else Ic.Fullscreen, if (landscape) "Portrait" else "Fullscreen", { toggleLandscape() }))
                     }, onMore = { dialog = "menu" }, onOverflow = { barOverflow = it }, large = isTv || landscape)
                 }})
+        }
+        // The selector badge stays on screen even when the info bar is away
         if (live && repo.selectorMode) Text("Channel selector mode", color = Pal.OnFocusPill, fontSize = Ts.CAPTION.sp,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp).clip(RoundedCornerShape(50)).background(Pal.Accent).padding(horizontal = 12.dp, vertical = 4.dp))
-        }
         // Phone portrait: Back (and Fullscreen when the auto-hiding chrome is away) stay on screen.
         // Landscape and TV keep the existing chrome that can hide.
         if (phone && !landscape) {
@@ -1218,6 +1219,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     if (!live) add("Audio Track" to { dialog = "audio" })
                     if (!live) add("Subtitles" to { dialog = "subs" })
                     add("Picture Size" to { dialog = "aspect" })
+                    if (live) add("Channel selector mode: " + (if (repo.selectorMode) "On" else "Off") to { repo.setSelector(!repo.selectorMode); dialog = null })
                     add("Sleep timer: " + (if (sleepMin == 0) "Off" else "$sleepMin min") to {
                         sleepMin = when (sleepMin) { 0 -> 30; 30 -> 60; 60 -> 90; else -> 0 }
                         toast(ctx, if (sleepMin == 0) "Sleep timer off" else "Sleep timer: $sleepMin min")
