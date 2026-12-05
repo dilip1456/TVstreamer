@@ -354,7 +354,7 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean, sou
     val minute = rememberMinute()
     // Selector mode: the channel plays in a mini player once the cursor rests on it
     var rest by remember { mutableStateOf<Item?>(null) }
-    LaunchedEffect(ch?.key, video) { rest = null; if (video) { delay(500); rest = ch } }
+    LaunchedEffect(ch?.key, video) { rest = null; if (video) { delay(250); rest = ch } }
     Column(Modifier.width(340.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.panel)).background(Pal.Surface.copy(alpha = 0.55f)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (jump.isNotEmpty()) Label("Go to channel $jump", Ts.ROW, Pal.PrimaryText)
@@ -393,6 +393,8 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
     val http = remember { androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(UA).setAllowCrossProtocolRedirects(true) }
     val exo = remember {
         androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
+            // Start after half a second of data instead of the default 2.5 s: the small preview shows up sooner
+            .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(2000, 6000, 400, 800).build())
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)))
             .build().apply { volume = if (sound) 1f else 0f }
     }
@@ -401,7 +403,6 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
         val l = object : androidx.media3.common.Player.Listener {
             override fun onRenderedFirstFrame() { onShown(true) }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onShown(false); onState("Preview error: " + error.errorCodeName) }
-            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0) onState("Playing " + v.width + "x" + v.height) }
         }
         exo.addListener(l)
         onDispose {
@@ -412,13 +413,11 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
         }
     }
     LaunchedEffect(ch.key) {
-        onShown(false); onState("Getting stream…"); LivePreviewHub.current = null; exo.stop()
-        delay(500)
+        onShown(false); LivePreviewHub.current = null; exo.stop()
         val got = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { repo.api.link(ch, 0) } }.getOrNull()
         val url = got?.first
         if (got == null || url.isNullOrEmpty()) onState("No stream link for this channel")
         if (got != null && !url.isNullOrEmpty()) {
-            onState("Buffering…")
             LiveLinkCache.put(ch.key, got)
             http.setDefaultRequestProperties(repo.api.streamHeaders())
             exo.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); exo.prepare(); exo.playWhenReady = true
