@@ -115,11 +115,17 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         if (chans.isNotEmpty()) { delay(60); focusTarget() }
     }
 
-    LaunchedEffect(tabNow) {
-        if (tabNow != "All" || tab != "All") {
-            focused = null; focusKey = chans.firstOrNull()?.key; lastIdx = 0
-            if (chans.isNotEmpty()) { delay(60); focusTarget() }
-        }
+    // Switching language keeps the cursor: the same channel when it is in the new tab, else the nearest position
+    var tabSeen by remember { mutableStateOf(entry?.id to tabNow) }
+    LaunchedEffect(tabNow, entry?.id) {
+        val (e0, t0) = tabSeen
+        tabSeen = entry?.id to tabNow
+        if (e0 != entry?.id || t0 == tabNow || chans.isEmpty()) return@LaunchedEffect
+        val same = chans.indexOfFirst { it.key == focusKey }
+        lastIdx = if (same >= 0) same else lastIdx.coerceIn(0, chans.lastIndex)
+        focusKey = chans[lastIdx].key
+        focused = null
+        delay(60); focusTarget()
     }
 
     // Back: list to the top (first channel), then the top menu (App-level), then "Exit?"
