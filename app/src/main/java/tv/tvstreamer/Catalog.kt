@@ -396,9 +396,24 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     }
     // Home opens on a large hero of the title last watched (Resume), then Continue watching and the rest of the rows.
     // Movies and Series open straight on their rows.
-    val slides: List<HeroPick> = remember(mode, cont) { if (mode == "home") listOfNotNull(heroFromHistory(repo, mode)) else emptyList() }
+    // The hero rotates between what you are watching now and titles from your watchlists.
+    val slides: List<HeroPick> = remember(mode, cont, repo.favs, repo.userLists) {
+        if (mode != "home") emptyList() else {
+            val now = heroFromHistory(repo, mode)
+            val seen = HashSet<String>().also { s -> now?.let { s += HeroOrder.showKey(it.show) } }
+            val listed = repo.watchLists.flatMap { it.items }.filter { it.kind == "vod" && repo.shown(it) && repo.lib.wantItem(it, mode) }
+                .filter { seen.add(HeroOrder.showKey(it)) }.take(6).map { heroPickFor(repo, it) }
+            listOfNotNull(now) + listed
+        }
+    }
     var heroIx by remember(mode) { mutableIntStateOf(0) }
     var heroTouched by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(slides.size) {
+        while (slides.size > 1) {
+            delay(HeroOrder.ROTATE_MS)
+            if (HeroOrder.shouldRotate(slides.size, System.currentTimeMillis(), heroTouched)) heroIx = (heroIx + 1) % slides.size
+        }
+    }
     val heroPick = slides.getOrNull(heroIx.coerceIn(0, (slides.size - 1).coerceAtLeast(0)))
     val hero = heroPick?.show
 
