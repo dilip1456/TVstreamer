@@ -204,7 +204,6 @@ fun ChannelMenu(repo: Repo, ch: Item, @Suppress("UNUSED_PARAMETER") folder: Stri
             val set = repo.toggleReminder(ch, next)
             toast(ctx, if (set) "Reminder set for ${hhmm(next.start)}" else "Reminder removed"); onClose()
         })
-        add(repo.guideLabel(ch) to { repo.toggleAdult(ch); onClose() })
         if (!inPlayer && onPlay != null) add("Play with a Fresh Link" to { onClose(); onPlay() })
         addAll(extra)
     }, focusKey = ch.key + page, onClose = onClose)
@@ -222,10 +221,9 @@ fun ChannelContextMenu(repo: Repo, ch: Item, on: Boolean, onShowHide: () -> Unit
         return
     }
     // Hide / Show and Select only exist in Channel selector mode, so the everyday menu stays short
-    val guide = repo.guideLabel(ch)
     val labels = ItemContext.channelItems(on, repo.isFav(ch), repo.isRenamed(ch), inGroup = onCollapseGroup != null)
         .filter { repo.selectorMode || (it != ItemContext.SHOW && it != ItemContext.HIDE && it != ItemContext.SELECT) }
-        .filter { it != ItemContext.RENAME && it != ItemContext.RESET_NAME } + guide
+        .filter { it != ItemContext.RENAME && it != ItemContext.RESET_NAME }
     ChoiceDialog(ChannelTitle.pretty(named.name), labels.map { label ->
         label to {
             when (label) {
@@ -236,7 +234,7 @@ fun ChannelContextMenu(repo: Repo, ch: Item, on: Boolean, onShowHide: () -> Unit
                 ItemContext.SELECT -> { onSelect(); onClose() }
                 ItemContext.COLLAPSE_GROUP -> { onClose(); onCollapseGroup?.invoke() }
                 ItemContext.COLLAPSE_ALL -> { onClose(); onCollapseAll?.invoke() }
-                else -> { repo.toggleAdult(ch); onClose() }
+                else -> onClose()
             }
         }
     }, focusKey = "ch-ctx-" + ch.key + page, onClose = onClose)

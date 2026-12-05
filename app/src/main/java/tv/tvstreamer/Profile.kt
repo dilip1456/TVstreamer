@@ -98,7 +98,7 @@ fun tabOf(s: Screen): NavTab? = when (s) {
     Screen.Home, Screen.Search -> NavTab.HOME
     Screen.MoviesTab -> NavTab.MOVIES
     Screen.SeriesTab -> NavTab.SERIES
-    Screen.Live, Screen.LiveOrganize -> NavTab.LIVE
+    Screen.Live -> NavTab.LIVE
     Screen.Profile, Screen.Settings, Screen.Account, Screen.Common, Screen.Categories, Screen.Remote -> NavTab.PROFILE
     is Screen.Languages -> tabOf(s.back)
     is Screen.Detail -> tabOf(s.back)

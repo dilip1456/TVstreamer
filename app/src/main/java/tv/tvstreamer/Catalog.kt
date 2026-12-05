@@ -729,7 +729,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     }
                     if (item.kind == "vod" && !item.isSeries && shelf.key != "ai") add((if (repo.isWatched(item)) "Mark as Unwatched" else "Mark as Watched") to { repo.setWatched(item, !repo.isWatched(item)); contVer++; menu = null })
                     if (item.kind == "vod" && (shelf.versions[item.key] ?: 0) > 1) add("Versions: ${shelf.versions[item.key]}" to { menu = null; open(item) })
-                    if (!item.isEpisode()) add(repo.guideLabel(item) to { repo.toggleAdult(item); menu = null })
+                    if (item.kind == "vod" && !item.isEpisode()) add(repo.guideLabel(item) to { repo.toggleAdult(item); menu = null })
                     if (shelf.key == "cont") add("Remove from History" to {
                         val keys = shelf.items.distinctBy { it.key }.take(ROW_LIMIT).map { it.key }
                         FocusStay.afterRemove(keys, item.key)?.let { n ->

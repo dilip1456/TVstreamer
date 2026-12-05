@@ -51,7 +51,6 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         LiveBook.build(src, repo.liveCats, repo.liveOrder, if (view == "active") repo.hidden else emptySet(), repo.showAdult, repo.liveLangs,
             repo.liveIndex.info, repo.folders, repo.store.list("recent"))
     }
-    var selPop by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(repo.store.cacheRead("live_last_cat.txt")?.trim()?.takeIf { it.isNotEmpty() }) }
     val entry = book.find(sel) ?: LiveBook.start(book, sel)
     val base = remember(entry?.id, book) { entry?.let { book.channelsOf(it.id) }.orEmpty() }
@@ -201,6 +200,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                                 if (n in names.indices) { tab = names[n]; return@onPreviewKeyEvent true }
                                 if (e.key == Key.DirectionRight) return@onPreviewKeyEvent true
                             }
+                            if (e.key == Key.DirectionLeft) { runCatching { railSelFr.requestFocus() }; return@onPreviewKeyEvent true }
                             val code = e.nativeKeyEvent.keyCode
                             val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
                             if (d >= 0 && jump.length < 4) { jump += d; true } else false
@@ -226,23 +226,21 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     }
 
     menu?.let { ch ->
-        val fav = repo.isFav(ch)
-        ChoiceDialog(ch.name, listOfNotNull(
-            if (repo.selectorMode) ((if (repo.isOn(ch)) "Hide channel" else "Show channel") to { menu = null; toggleHere(ch) }) else null,
-            (if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
-            "Channel selector mode" to { menu = null; selPop = true },
-            repo.guideLabel(ch) to { menu = null; repo.toggleAdult(ch) },
-            "Organize channels" to { menu = null; go(Screen.LiveOrganize) }), onClose = { menu = null })
-    }
-    if (selPop) {
-        val label = mapOf("active" to "Only active", "hidden" to "Only hidden", "all" to "All")
-        ChoiceDialog("Channel selector mode", listOf(
-            "Mode: " + (if (repo.selectorMode) "On" else "Off") to { repo.setSelector(!repo.selectorMode) },
-            "View: " + (label[repo.selectorView] ?: "Only active") to {
-                repo.selectorView = when (repo.selectorView) { "active" -> "hidden"; "hidden" -> "all"; else -> "active" }
-                if (repo.selectorView != "active") repo.selectorMode = true
-            },
-            "Done" to { selPop = false }), focusKey = "selector-pop", onClose = { selPop = false })
+        if (repo.selectorMode) {
+            // Channel selector mode: the menu is only about what the list shows
+            val v = repo.selectorView
+            fun mark(k: String, t: String) = (if (v == k) "✓  " else "     ") + t
+            ChoiceDialog("Channel selector mode", listOf(
+                mark("active", "Only active") to { repo.selectorView = "active"; menu = null },
+                mark("hidden", "Only inactive") to { repo.selectorView = "hidden"; menu = null },
+                mark("all", "Show all") to { repo.selectorView = "all"; menu = null },
+                "Exit channel selector mode" to { repo.setSelector(false); menu = null }),
+                focusKey = "selector-menu", onClose = { menu = null })
+        } else {
+            val fav = repo.isFav(ch)
+            ChoiceDialog(ch.name, listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
+                "Channel selector mode" to { menu = null; repo.selectorView = "all"; repo.selectorMode = true }), onClose = { menu = null })
+        }
     }
     if (repo.selectorMode) {
         Box(Modifier.fillMaxSize()) {
@@ -379,7 +377,11 @@ private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
         }
     }
     androidx.compose.ui.viewinterop.AndroidView(
-        factory = { androidx.media3.ui.PlayerView(it).apply { useController = false; isFocusable = false; isFocusableInTouchMode = false; player = exo } },
+        factory = { c ->
+            // A TextureView draws inside the rounded, clipped box; the default SurfaceView stayed black behind it
+            (android.view.LayoutInflater.from(c).inflate(R.layout.mini_player_view, null) as androidx.media3.ui.PlayerView)
+                .apply { isFocusable = false; isFocusableInTouchMode = false; player = exo }
+        },
         modifier = Modifier.fillMaxSize()
     )
 }
