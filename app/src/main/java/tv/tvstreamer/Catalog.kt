@@ -322,7 +322,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 val d = repo.store.resumeInfo(i).second
                 i.key to (if (d > 0) (p.toFloat() / d).coerceIn(0f, 1f) else 0f)
             }
-            add(Shelf("cont", "Continue watching", c.map { it.first }, "vod", progress = prog))
+            add(Shelf("cont", "Continue watching", c.map { it.first }.distinctBy { if (it.isEpisode()) showTitle(it).lowercase() else it.key }, "vod", progress = prog))
         }
         // Suggested for you is spliced on in composition (like My List) so a Like / Already Watched
         // does not rebuild every Home row.
@@ -1014,7 +1014,7 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
                     ChannelTile(it, tileW, repo.isFav(it), track, { onOpen(it) }, { onMenu(it) }) { repo.focusItem(screen, k); Keys.focused = it }
                 } else {
                     PosterCard(it, posterW, shelf.progress[it.key], track, { onOpen(it) }, { onMenu(it) },
-                        fav = repo.isFav(it), versions = shelf.versions[it.key] ?: 0) { repo.focusItem(screen, k); Keys.focused = it }
+                        fav = repo.isFav(it), versions = shelf.versions[it.key] ?: 0, showOnly = shelf.key == "cont") { repo.focusItem(screen, k); Keys.focused = it }
                 }
             }
             if (onSeeAll != null && shelf.items.isNotEmpty()) {
@@ -1070,9 +1070,18 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
     }
 }
 
+private val EP_TAIL = Regex("""(?i)\s*[-–:·]?\s*\bS\d{1,2}\s*[ .:_-]?\s*E\d{1,3}\b.*$""")
+private val SEASON_TAIL = Regex("""(?i)\s*[-–:·]?\s*\bseason\s*\d+\b.*$""")
+
+/** The show's own name for an episode: no season or episode number ("Show S02 E05" becomes "Show"). */
+fun showTitle(item: Item): String {
+    val n = Names.title(item.name)
+    return n.replace(EP_TAIL, "").replace(SEASON_TAIL, "").trim().ifEmpty { n }
+}
+
 @Composable
 fun PosterCard(raw: Item, width: Dp, progress: Float?, modifier: Modifier, onClick: () -> Unit, onMenu: () -> Unit,
-               fav: Boolean = false, versions: Int = 0, onFocused: () -> Unit = {}) {
+               fav: Boolean = false, versions: Int = 0, showOnly: Boolean = false, onFocused: () -> Unit = {}) {
     // TMDB / OMDb details are looked up only for cards that are on screen
     val meta = rememberMeta(raw)
     val item = raw.withMeta(meta)
@@ -1108,7 +1117,13 @@ fun PosterCard(raw: Item, width: Dp, progress: Float?, modifier: Modifier, onCli
         val r = meta?.imdbRating?.ifEmpty { null } ?: item.rating.takeIf { item.ratingNum > 0 }
         val y = item.year.ifEmpty { raw.parsed.year }
         val sub = listOfNotNull(y.ifEmpty { null }, r?.let { "★ $it" }).joinToString("  ·  ")
-        val title = if (item.season.isNotEmpty()) "${item.season} · $name" else name
+        // Continue watching names the show only: no season or episode number
+        val title = when {
+            showOnly && raw.isEpisode() -> showTitle(raw)
+            showOnly -> name
+            item.season.isNotEmpty() -> "${item.season} · $name"
+            else -> name
+        }
         if (tv) {
             // TV (1.92, less clutter): one quiet title line; year / rating only on the focused card. Fixed height, so
             // moving focus never re-lays out the row.
