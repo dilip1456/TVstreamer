@@ -321,11 +321,13 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean) {
         val next = Epg.next(progs, minute)
         Box(Modifier.fillMaxWidth().height(if (video) 170.dp else 90.dp).clip(RoundedCornerShape(Radii.card)).background(Pal.Card), contentAlignment = Alignment.Center) {
             var shown by remember(rest?.key) { mutableStateOf(false) }
+            var note by remember(rest?.key) { mutableStateOf("") }
             if (!shown) {
                 if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(24.dp), ContentScale.Fit, initialsSize = 28)
                 else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
             }
-            rest?.takeIf { video && it.key == ch.key }?.let { r -> key(r.key) { MiniVideo(repo, r) { shown = it } } }
+            rest?.takeIf { video && it.key == ch.key }?.let { r -> key(r.key) { MiniVideo(repo, r, { note = it }) { shown = it } } }
+            if (video && !shown && note.isNotEmpty()) Label(note, Ts.CAPTION, Pal.Dim, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
         }
         Label(ChannelTitle.pretty(ch.name, false), Ts.ROW, Pal.Text)
         Label(if (now != null) "NOW  ${hhmm(now.start)} to ${hhmm(now.stop)}" else "NOW", Ts.CAPTION, Pal.Dim)
@@ -343,7 +345,7 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean) {
 
 /** Small live picture of the focused channel (with sound unless turned off in Settings). Starts after the focus rests for a moment; one player, reused while browsing. */
 @Composable
-private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
+private fun MiniVideo(repo: Repo, ch: Item, onState: (String) -> Unit = {}, onShown: (Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val http = remember { androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(UA).setAllowCrossProtocolRedirects(true) }
     val exo = remember {
@@ -354,7 +356,8 @@ private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
     DisposableEffect(exo) {
         val l = object : androidx.media3.common.Player.Listener {
             override fun onRenderedFirstFrame() { onShown(true) }
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onShown(false) }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onShown(false); onState("Preview error: " + error.errorCodeName) }
+            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0) onState("Playing " + v.width + "x" + v.height) }
         }
         exo.addListener(l)
         onDispose {
@@ -365,11 +368,13 @@ private fun MiniVideo(repo: Repo, ch: Item, onShown: (Boolean) -> Unit) {
         }
     }
     LaunchedEffect(ch.key) {
-        onShown(false); LivePreviewHub.current = null; exo.stop()
+        onShown(false); onState("Getting stream…"); LivePreviewHub.current = null; exo.stop()
         delay(500)
         val got = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { repo.api.link(ch, 0) } }.getOrNull()
         val url = got?.first
+        if (got == null || url.isNullOrEmpty()) onState("No stream link for this channel")
         if (got != null && !url.isNullOrEmpty()) {
+            onState("Buffering…")
             LiveLinkCache.put(ch.key, got)
             http.setDefaultRequestProperties(repo.api.streamHeaders())
             exo.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); exo.prepare(); exo.playWhenReady = true

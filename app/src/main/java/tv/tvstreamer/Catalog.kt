@@ -327,7 +327,8 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         if (cats.isEmpty() && tabbed) {
             add(Shelf("empty", if (sensitive) "No password-controlled categories" else "No categories for this tab", emptyList(), "vod"))
         }
-        val c = cont.filter { repo.shown(it.first) && wantItem(it.first) }
+        // Continue watching lives on Home only (Movies and TV Shows open on their own rows)
+        val c = if (mode == "home") cont.filter { repo.shown(it.first) && wantItem(it.first) } else emptyList()
         if (c.isNotEmpty()) {
             val prog = c.associate { (i, p) ->
                 val d = repo.store.resumeInfo(i).second
@@ -824,7 +825,7 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
     var fav by remember(item.key) { mutableStateOf(repo.isFav(item)) }
     val name = HeroTitle.display(item.name, meta?.title?.ifEmpty { null }, episode = item.isEpisode() || item.isEpisodeLike())
     val screenH = LocalConfiguration.current.screenHeightDp
-    val heroH = if (isTv) (screenH * 0.62f).dp.coerceIn(380.dp, 640.dp) else 280.dp
+    val heroH = if (isTv) screenH.dp.coerceAtLeast(420.dp) else 280.dp
     val backdrop = HeroArt.firstUrl(BackdropArt.distinct(meta?.backdrop, item.img), item.img).ifEmpty { null }
     // Full-bleed billboard on TV. Up goes to the top menu, Down reaches Play.
     // Left on a hero button moves to the previous button; Left on Play (or on the first
