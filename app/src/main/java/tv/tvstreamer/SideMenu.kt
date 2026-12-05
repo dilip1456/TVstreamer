@@ -70,10 +70,9 @@ object SideMenu {
 
     fun rememberContent(fr: FocusRequester?) { if (fr != null) content = fr }
 
-    fun open(from: FocusRequester? = null) {
-        if (from != null) content = from
-        open = true
-    }
+    /** The left-arrow side menu is retired: the top menu is always the way around, so Left at an edge does nothing. */
+    @Suppress("UNUSED_PARAMETER")
+    fun open(from: FocusRequester? = null) { }
 
     fun close(restore: Boolean = true): Boolean {
         val was = open
