@@ -120,7 +120,7 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
         contentAlignment = Alignment.Center
     ) {
         BlueyMark(Modifier.align(Alignment.CenterStart), size = 22.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(Layout.XS), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.helpAnchor("tabs"), horizontalArrangement = Arrangement.spacedBy(Layout.XS), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEachIndexed { i, t ->
                 NavTab(t.label, t.onClick,
                     Modifier.focusRequester(frs[i]).onFocusChanged { if (it.isFocused) ix = i }.then(tabModifier(t.key)),
@@ -138,7 +138,7 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
                 Text(pill, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1,
                     modifier = Modifier.widthIn(max = 220.dp))
             }
-            Box(Modifier.focusRequester(frs[tabs.size]).onFocusChanged { if (it.hasFocus) ix = tabs.size }) {
+            Box(Modifier.helpAnchor("profile").focusRequester(frs[tabs.size]).onFocusChanged { if (it.hasFocus) ix = tabs.size }) {
                 AvatarButton(onProfile)
             }
         }

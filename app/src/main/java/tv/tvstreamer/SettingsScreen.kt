@@ -299,7 +299,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 CrashNote.last(ctx).takeIf { it.isNotEmpty() }?.let { c ->
                     SettingRow("Last crash report", c.lineSequence().firstOrNull().orEmpty()) { note = if (copyText(ctx, "Crash report", c)) "Report copied to the clipboard" else c.take(700) }
                 }
-                SettingRow("Walkthrough", "Replay the guide that shows how to use the app") { Tour.start() }
+                SettingRow("Help mode", "Bubbles that point out how to use each screen") { Help.start() }
                 SettingRow("Stream log", "Recent portal and stream requests, for troubleshooting") { showLog = true }
                 if (repo.showAdult) {
                     SettingRow("Ratings checked", if (repo.lib.certTotal == 0) "Waiting for the catalog" else "%,d of %,d".format(repo.lib.certDone, repo.lib.certTotal)) {}

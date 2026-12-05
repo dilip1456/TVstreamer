@@ -606,7 +606,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     playModifier = Modifier.focusRequester(heroPlayFr).onFocusChanged {
                         if (it.isFocused) { repo.lastFocus[screenKey] = "hero"; SideMenu.rememberContent(heroPlayFr) }
                     },
-                    heroModifier = Modifier.focusRequester(heroFr).onFocusChanged { if (it.isFocused) repo.lastFocus[screenKey] = "hero" }
+                    heroModifier = Modifier.helpAnchor("hero").focusRequester(heroFr).onFocusChanged { if (it.isFocused) repo.lastFocus[screenKey] = "hero" }
                         .focusProperties { up = navFr; down = heroPlayFr },
                     slide = heroIx, slides = slides.size, onTouch = { heroTouched = System.currentTimeMillis() },
                     onStep = { d -> heroTouched = System.currentTimeMillis(); heroIx = (heroIx + d).mod(slides.size.coerceAtLeast(1)) },
@@ -653,6 +653,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 if (shelf.key == "onnow") { OnNowStrip(repo, shelf.items, hPad) { i -> play(shelf.items, i) }; return@items }
                 // Lazy: a category's items are requested only when its row is composed (scrolled into view)
                 if (shelf.cat != null && shelf.loading) LaunchedEffect(shelf.key) { repo.loadRow(shelf.cat) }
+                Box(if (shelf.key == shelvesShown.firstOrNull()?.key) Modifier.helpAnchor("row1") else Modifier) {
                 ShelfRow(repo, screenKey, shelf, isTv, hPad,
                     onLeftEdge = if (railOnTv) ({ SideMenu.open() }) else null,
                     onCardFocus = { SideMenu.rememberContent(it) },
@@ -678,6 +679,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                         }
                     }) else null
                 )
+                }
             }
         }
         }

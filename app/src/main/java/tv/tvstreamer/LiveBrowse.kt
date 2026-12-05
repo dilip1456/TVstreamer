@@ -224,7 +224,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 repo.liveLangs?.takeIf { it.isNotEmpty() }?.let { Label("Languages: " + it.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 2) }
                 if (langTabs.size > 1) {
                     Spacer(Modifier.height(6.dp))
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().helpAnchor("langtabs").horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         (listOf("All" to base.size) + langTabs).forEach { (n, c) ->
                             val on = n == tabNow
                             Label("$n  $c", Ts.CAPTION, if (on) Pal.OnFocusPill else Pal.Dim,
@@ -237,7 +237,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 if (entry == null) {
                     Label(if (repo.status.isNotBlank()) repo.status else "Loading channels…", Ts.ROW, Pal.Dim)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize().onFocusChanged { listHasFocus = it.hasFocus }
+                    LazyColumn(Modifier.fillMaxSize().helpAnchor("list").onFocusChanged { listHasFocus = it.hasFocus }
                         .onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             val fwd = e.key == Key.MediaFastForward || e.key == Key.MediaNext
@@ -261,9 +261,9 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                     }
                 }
             }
-            PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true, sound)
+            Box(Modifier.helpAnchor("preview")) { PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true, sound) }
         }
-        Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart)
+        Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart).helpAnchor("rail")
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
             .onFocusChanged { railHasFocus = it.hasFocus }
             .onPreviewKeyEvent { e ->
