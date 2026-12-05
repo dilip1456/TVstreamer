@@ -169,6 +169,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     Box(Modifier.fillMaxSize()) {
         TopNavBar("live", topTabs(go, onSearch), { SideMenu.open() }, { AppUi.accountMenu = true },
             Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f).onFocusChanged { top = it.hasFocus },
+            chips = repo.liveLangs.orEmpty().sorted().map { langChip(it) },
             onDown = { if (chans.isNotEmpty()) scope.launch { focusTarget() } else runCatching { railSelFr.requestFocus() } })
         Row(Modifier.fillMaxSize().padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, end = Layout.TV_SIDE, bottom = 16.dp)) {
             Box(Modifier.width(56.dp))   // the rail floats over the list when it opens, nothing shifts

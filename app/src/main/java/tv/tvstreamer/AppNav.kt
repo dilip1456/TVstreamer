@@ -100,7 +100,7 @@ fun topTabs(go: (Screen) -> Unit, onSearch: () -> Unit): List<TopTab> = listOf(
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, onProfile: () -> Unit, modifier: Modifier = Modifier,
-              pill: String = "", onDown: (() -> Unit)? = null, tabModifier: (String) -> Modifier = { Modifier }) {
+              pill: String = "", onDown: (() -> Unit)? = null, chips: List<String> = emptyList(), tabModifier: (String) -> Modifier = { Modifier }) {
     val count = tabs.size + 1
     val frs = remember(count) { List(count) { FocusRequester() } }
     var ix by remember { mutableIntStateOf(-1) }
@@ -129,6 +129,11 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The picked languages as small chips (EN, HI ...)
+            chips.take(6).forEach { c ->
+                Text(c, color = Pal.Text2, fontSize = Ts.CAPTION.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Pal.Soft).padding(horizontal = 8.dp, vertical = 2.dp))
+            }
             if (pill.isNotEmpty()) {
                 Text(pill, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1,
                     modifier = Modifier.widthIn(max = 220.dp))
@@ -138,6 +143,16 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
             }
         }
     }
+}
+
+/** Two-letter chip for a language name ("English" is EN, "Hindi" is HI). */
+fun langChip(name: String): String = when (name.lowercase()) {
+    "english" -> "EN"; "hindi" -> "HI"; "tamil" -> "TA"; "telugu" -> "TE"; "malayalam" -> "ML"; "kannada" -> "KN"
+    "punjabi" -> "PA"; "bengali" -> "BN"; "marathi" -> "MR"; "gujarati" -> "GU"; "urdu" -> "UR"; "arabic" -> "AR"
+    "persian" -> "FA"; "turkish" -> "TR"; "spanish" -> "ES"; "portuguese" -> "PT"; "french" -> "FR"; "german" -> "DE"
+    "italian" -> "IT"; "dutch" -> "NL"; "polish" -> "PL"; "russian" -> "RU"; "korean" -> "KO"; "japanese" -> "JA"
+    "chinese" -> "ZH"; "thai" -> "TH"; "other" -> "··"
+    else -> name.take(2).uppercase()
 }
 
 /** Asks "Exit Bluey?" (account menu, Options, and the TV side menu all use the same confirm). */

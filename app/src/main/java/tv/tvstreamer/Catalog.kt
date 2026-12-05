@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -595,7 +596,14 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     slide = heroIx, slides = slides.size, onTouch = { heroTouched = System.currentTimeMillis() },
                     onStep = { d -> heroTouched = System.currentTimeMillis(); heroIx = (heroIx + d).mod(slides.size.coerceAtLeast(1)) },
                     onUp = { runCatching { navFr.requestFocus() }.onFailure { focusTop() } },
-                    onDown = { runCatching { firstRowFr.requestFocus() } },
+                    onDown = {
+                        // The first row may be just off screen: scroll to it, then focus
+                        if (runCatching { firstRowFr.requestFocus() }.isFailure) scope.launch {
+                            runCatching { state.animateScrollBy(400f) }
+                            delay(60)
+                            runCatching { firstRowFr.requestFocus() }
+                        }
+                    },
                     onOpenMenu = if (railOnTv) ({ SideMenu.open(heroPlayFr) }) else null)
             }
             // A focusable target so Down from the top bar always has somewhere to go, even while rows are building.
@@ -676,7 +684,8 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f)
                     .onFocusChanged { topBarFocused = it.hasFocus },
                 pill = load.pill,
-                onDown = { focusContent() }
+                onDown = { focusContent() },
+                chips = (if (mode == "home") homeLangs else langs).orEmpty().sorted().map { langChip(it) }
             ) { k ->
                 when (k) {
                     mode -> Modifier.focusRequester(navFr).onFocusChanged { if (it.isFocused) repo.lastFocus[screenKey] = "nav" }
@@ -812,7 +821,7 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
     var fav by remember(item.key) { mutableStateOf(repo.isFav(item)) }
     val name = HeroTitle.display(item.name, meta?.title?.ifEmpty { null }, episode = item.isEpisode() || item.isEpisodeLike())
     val screenH = LocalConfiguration.current.screenHeightDp
-    val heroH = if (isTv) screenH.dp.coerceAtLeast(420.dp) else 280.dp
+    val heroH = if (isTv) (screenH * 0.86f).dp.coerceAtLeast(380.dp) else 280.dp
     val backdrop = HeroArt.firstUrl(BackdropArt.distinct(meta?.backdrop, item.img), item.img).ifEmpty { null }
     // Full-bleed billboard on TV. Up goes to the top menu, Down reaches Play.
     // Left on a hero button moves to the previous button; Left on Play (or on the first
