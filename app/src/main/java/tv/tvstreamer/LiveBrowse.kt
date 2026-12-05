@@ -214,7 +214,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                     }
                 }
             }
-            PreviewPane(repo, focused ?: chans.firstOrNull(), jump, repo.selectorMode)
+            PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true)
         }
         Rail(book, entry?.id, railW, railHasFocus, railSelFr, Modifier.align(Alignment.TopStart)
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
