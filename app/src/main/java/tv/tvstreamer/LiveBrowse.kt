@@ -5,7 +5,10 @@ package tv.tvstreamer
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -38,6 +41,8 @@ import androidx.compose.foundation.horizontalScroll
  */
 @Composable
 fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit, onSearch: () -> Unit) {
+    // Phones use the same screen in a compact form: category chips on top, language tabs, one full-width channel list
+    val compact = AppUi.phoneNav || !rememberIsTv()
     DisposableEffect(Unit) { repo.liveOpen = true; repo.liveIndex.ensure(repo.rawChannels, repo.liveCats); onDispose { repo.liveOpen = false } }
     LaunchedEffect(repo.rawChannels, repo.liveCats) { repo.liveIndex.ensure(repo.rawChannels, repo.liveCats) }
     // The normal list is always Only active; All and Only hidden exist only inside channel selector mode
@@ -98,6 +103,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     val targetKey = targetOf()
 
     suspend fun focusTarget() {
+        if (compact) return   // touch: no cursor to place
         val want = targetOf()
         val i = chans.indexOfFirst { it.key == want }
         if (i < 0) return
@@ -129,7 +135,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     }
 
     // Back: list to the top (first channel), then the top menu (App-level), then "Exit?"
-    BackHandler(enabled = !top && !railHasFocus && reorder == null && catMenu == null && menu == null && state.firstVisibleItemIndex > 0) {
+    BackHandler(enabled = !compact && !top && !railHasFocus && reorder == null && catMenu == null && menu == null && state.firstVisibleItemIndex > 0) {
         scope.launch {
             runCatching { state.animateScrollToItem(0) }
             focusKey = chans.firstOrNull()?.key; lastIdx = 0
@@ -137,7 +143,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         }
     }
     MainBackSync(
-        isTv = true, railFocused = false, topMenuFocused = top, listState = state, closeRail = {},
+        isTv = !compact, railFocused = false, topMenuFocused = top, listState = state, closeRail = {},
         focusTop = { scope.launch { runCatching { state.animateScrollToItem(0) }; delay(40); runCatching { navFr.requestFocus() } } }
     )
 
@@ -217,28 +223,20 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     // No width animation: re-measuring the category list on every frame is what made the rail feel slow
     val railW = if (railHasFocus) 230.dp else 56.dp
 
-    Box(Modifier.fillMaxSize()) {
-        TopNavBar("live", topTabs(go, onSearch), { SideMenu.open() }, { AppUi.accountMenu = true },
-            Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f).onFocusChanged { top = it.hasFocus },
-            chips = repo.liveLangs.orEmpty().sorted().map { langChip(it) },
-            onDown = { if (chans.isNotEmpty()) scope.launch { focusTarget() } else runCatching { railSelFr.requestFocus() } }) { k ->
-            if (k == "live") Modifier.focusRequester(navFr) else Modifier
-        }
-        Row(Modifier.fillMaxSize().padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, end = Layout.TV_SIDE, bottom = 16.dp)) {
-            Box(Modifier.width(56.dp))   // the rail floats over the list when it opens, nothing shifts
-            Column(Modifier.weight(1f).padding(end = 18.dp)) {
-                Label(entry?.title ?: "Live TV", Ts.TITLE, Pal.Text)
-                Label(if (entry == null) "" else "${entry.count} channels", Ts.SECONDARY, Pal.Dim)
-                repo.liveLangs?.takeIf { it.isNotEmpty() }?.let { Label("Languages: " + it.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 2) }
+    val body: @Composable ColumnScope.() -> Unit = {
+                if (!compact) Label(entry?.title ?: "Live TV", Ts.TITLE, Pal.Text)
+                Label(if (entry == null) "" else if (compact) "${entry.title}  ·  ${entry.count} channels" else "${entry.count} channels", Ts.SECONDARY, Pal.Dim)
+                if (!compact) repo.liveLangs?.takeIf { it.isNotEmpty() }?.let { Label("Languages: " + it.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 2) }
                 if (langTabs.size > 1) {
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth().helpAnchor("langtabs").horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         (listOf("All" to base.size) + langTabs).forEach { (n, c) ->
                             val on = n == tabNow
                             Label("$n  $c", Ts.CAPTION, if (on) Pal.OnFocusPill else Pal.Dim,
-                                Modifier.clip(RoundedCornerShape(50)).background(if (on) Pal.Accent else Pal.Soft).padding(horizontal = 10.dp, vertical = 3.dp))
+                                Modifier.clip(RoundedCornerShape(50)).background(if (on) Pal.Accent else Pal.Soft).clickable { tab = n }
+                                    .padding(horizontal = if (compact) 12.dp else 10.dp, vertical = if (compact) 6.dp else 3.dp))
                         }
-                        Label("Rewind / Fast forward", Ts.CAPTION, Pal.Dim)
+                        if (!compact) Label("Rewind / Fast forward", Ts.CAPTION, Pal.Dim)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -261,17 +259,35 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                         },
                         state = state, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         itemsIndexed(chans, key = { _, c -> c.key }) { i, ch ->
-                            BrowseRow(ch, playing = repo.nowPlaying == ch.key, selector = repo.selectorMode, off = repo.selectorMode && !repo.chOn(ch), fav = repo.isFav(ch),
+                            BrowseRow(ch, compact, playing = repo.nowPlaying == ch.key, selector = repo.selectorMode, off = repo.selectorMode && !repo.chOn(ch), fav = repo.isFav(ch),
                                 modifier = if (ch.key == targetKey) Modifier.focusRequester(targetFr) else Modifier,
                                 onFocus = { focused = ch; focusKey = ch.key; lastIdx = i }, onOk = { selectorOk(ch) }, onMenu = { menu = ch },
                                 onHold = { val was = repo.isFav(ch); repo.toggleFav(ch); Notice.show(if (was) "Removed from favourites" else "Added to favourites") })
                         }
                     }
                 }
+                }
+
+    Box(Modifier.fillMaxSize()) {
+        TopNavBar("live", topTabs(go, onSearch), if (compact) null else ({ SideMenu.open() }), { AppUi.accountMenu = true },
+            Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f).onFocusChanged { top = it.hasFocus },
+            chips = repo.liveLangs.orEmpty().sorted().map { langChip(it) },
+            onDown = { if (chans.isNotEmpty()) scope.launch { focusTarget() } else runCatching { railSelFr.requestFocus() } }) { k ->
+            if (k == "live") Modifier.focusRequester(navFr) else Modifier
+        }
+        if (compact) Column(Modifier.fillMaxSize().padding(top = Layout.floatTop(false), start = Layout.PHONE_SIDE, end = Layout.PHONE_SIDE)) {
+            LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(book.entries, key = { it.id }) { e ->
+                    CatChip(e, e.id == entry?.id, onClick = { pick(e) }, onLong = { if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e })
+                }
             }
+            body()
+        } else Row(Modifier.fillMaxSize().padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, end = Layout.TV_SIDE, bottom = 16.dp)) {
+            Box(Modifier.width(56.dp))   // the rail floats over the list when it opens, nothing shifts
+            Column(Modifier.weight(1f).padding(end = 18.dp)) { body() }
             Box(Modifier.helpAnchor("preview")) { PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true, sound) }
         }
-        Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart).helpAnchor("rail")
+        if (!compact) Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart).helpAnchor("rail")
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
             .onFocusChanged { railHasFocus = it.hasFocus }
             .onPreviewKeyEvent { e ->
@@ -294,9 +310,12 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     }
 
     catMenu?.let { e ->
-        ChoiceDialog(e.title, hint = "Reorder: Up and Down move it, OK saves the place", opts = listOf(
+        ChoiceDialog(e.title, hint = if (compact) "Move it earlier or later in the category bar" else "Reorder: Up and Down move it, OK saves the place", opts = listOf(
             (if (e.off) "Show category" else "Hide category") to { catMenu = null; repo.toggleLiveType(e.title) },
-            "Reorder category" to { catMenu = null; orderBefore = repo.liveTypeOrder; reorder = e.id }),
+            *(if (compact) arrayOf<Pair<String, () -> Unit>>(
+                "Move earlier" to { catMenu = null; reorder = e.id; moveType(-1); reorder = null },
+                "Move later" to { catMenu = null; reorder = e.id; moveType(1); reorder = null })
+            else arrayOf<Pair<String, () -> Unit>>("Reorder category" to { catMenu = null; orderBefore = repo.liveTypeOrder; reorder = e.id }))),
             focusKey = "cat-menu", onClose = { catMenu = null })
     }
     menu?.let { ch ->
@@ -304,7 +323,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             // Channel selector mode: the menu is only about what the list shows
             val v = repo.selectorView
             fun mark(k: String, t: String) = (if (v == k) "✓  " else "     ") + t
-            ChoiceDialog("Channel selector mode", hint = "OK: play\nDouble OK: show or hide\nHold OK: favourite\nRewind, Fast forward: language tab\nLeft: categories", opts = listOf(
+            ChoiceDialog("Channel selector mode", hint = if (compact) "Tap: play\nDouble tap: show or hide\nHold: favourite" else "OK: play\nDouble OK: show or hide\nHold OK: favourite\nRewind, Fast forward: language tab\nLeft: categories", opts = listOf(
                 mark("active", "Only active") to { repo.selectorView = "active"; menu = null },
                 mark("hidden", "Only inactive") to { repo.selectorView = "hidden"; menu = null },
                 mark("all", "Show all") to { repo.selectorView = "all"; menu = null },
@@ -314,7 +333,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 focusKey = "selector-menu", onClose = { menu = null })
         } else {
             val fav = repo.isFav(ch)
-            ChoiceDialog(ch.name, hint = "OK: play\nDouble OK: hide channel\nHold OK: add or remove favourite\nRewind, Fast forward: language tab\nLeft: categories", opts = listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
+            ChoiceDialog(ch.name, hint = if (compact) "Tap: play\nDouble tap: hide channel\nHold: add or remove favourite" else "OK: play\nDouble OK: hide channel\nHold OK: add or remove favourite\nRewind, Fast forward: language tab\nLeft: categories", opts = listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
                 "Hide channel" to { menu = null; toggleHere(ch) },
                 (if (sound) "Mute mini player" else "Unmute mini player") to { toggleSound(); menu = null },
                 "Catalog Selector" to { menu = null; go(Screen.Categories) },
@@ -324,8 +343,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     if (repo.selectorMode) {
         Box(Modifier.fillMaxSize()) {
             Label("Channel selector mode", Ts.CAPTION, Pal.OnFocusPill,
-                Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp).clip(RoundedCornerShape(50)).background(Pal.Accent).padding(horizontal = 12.dp, vertical = 4.dp))
-            Label("OK: play     Double OK: show or hide     Hold OK: favourite     Menu: options", Ts.CAPTION, Pal.Text,
+                Modifier.align(Alignment.TopEnd).padding(top = if (compact) 64.dp else 12.dp, end = 16.dp).clip(RoundedCornerShape(50)).background(Pal.Accent).padding(horizontal = 12.dp, vertical = 4.dp))
+            Label(if (compact) "Tap: play    Double tap: show or hide    Hold: favourite" else "OK: play     Double OK: show or hide     Hold OK: favourite     Menu: options", Ts.CAPTION, Pal.Text,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).clip(RoundedCornerShape(50)).background(Pal.Surface.copy(alpha = 0.92f)).padding(horizontal = 14.dp, vertical = 5.dp))
         }
     }
@@ -378,11 +397,11 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
 }
 
 @Composable
-private fun BrowseRow(ch: Item, playing: Boolean, selector: Boolean, off: Boolean, fav: Boolean, modifier: Modifier, onFocus: () -> Unit, onOk: () -> Unit, onMenu: () -> Unit, onHold: () -> Unit) {
+private fun BrowseRow(ch: Item, compact: Boolean, playing: Boolean, selector: Boolean, off: Boolean, fav: Boolean, modifier: Modifier, onFocus: () -> Unit, onOk: () -> Unit, onMenu: () -> Unit, onHold: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
     val name = remember(ch.name) { ChannelTitle.pretty(ch.name, false) }
-    Row(modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(Radii.row))
+    Row(modifier.fillMaxWidth().height(if (compact) 46.dp else 30.dp).clip(RoundedCornerShape(Radii.row))
         .onFocusChanged { f = it.isFocused; if (it.isFocused) { onFocus(); Keys.focused = ch } }
         .onKeyEvent { e -> if (e.type == KeyEventType.KeyUp && e.key == Key.Menu) { onMenu(); true } else false }
         .onPreviewKeyEvent { e ->
@@ -399,11 +418,25 @@ private fun BrowseRow(ch: Item, playing: Boolean, selector: Boolean, off: Boolea
         Box(Modifier.widthIn(min = 30.dp), contentAlignment = Alignment.CenterEnd) {
             if (ch.num > 0) Label("${ch.num}", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.Dim)
         }
-        Label(name, Ts.SECONDARY, if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.Text, Modifier.weight(1f))
+        Label(name, if (compact) Ts.ROW else Ts.SECONDARY, if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.Text, Modifier.weight(1f))
         if (fav) Label("★", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
         if (selector) androidx.compose.material3.Icon(if (off) Ic.EyeOff else Ic.Eye, if (off) "Hidden" else "Shown",
             tint = if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.PrimaryText, modifier = Modifier.size(18.dp))
         if (playing) Label("Playing", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
+        if (compact) Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).clickable { onMenu() }, contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(Ic.More, "Options", tint = Pal.Dim, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Category pill for the phone layout. */
+@Composable
+private fun CatChip(e: LiveBook.Entry, on: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) Pal.Accent else Pal.Soft).combinedClickable(onClick = onClick, onLongClick = onLong)
+        .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.material3.Icon(catIcon(e), e.title, tint = if (on) Pal.OnFocusPill else Pal.PrimaryText, modifier = Modifier.size(16.dp))
+        Label(e.title + (if (e.off) " (hidden)" else ""), Ts.SECONDARY, if (on) Pal.OnFocusPill else if (e.off) Pal.Dim else Pal.Text, maxLines = 1)
     }
 }
 
