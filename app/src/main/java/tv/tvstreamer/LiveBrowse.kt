@@ -242,6 +242,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         } else {
             val fav = repo.isFav(ch)
             ChoiceDialog(ch.name, listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
+                "Catalog Selector" to { menu = null; go(Screen.Categories) },
                 "Channel selector mode" to { menu = null; repo.selectorView = "all"; repo.selectorMode = true }), onClose = { menu = null })
         }
     }

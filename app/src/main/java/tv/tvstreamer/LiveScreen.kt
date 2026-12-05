@@ -68,7 +68,8 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     val tv = rememberIsTv()
     val rail = !AppUi.phoneNav
     val wide = rail || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
-    var view by remember { mutableStateOf(repo.liveView.view) }
+    // Same as the TV: the list is always Only active, except inside Channel selector mode (Only active / inactive / Show all)
+    val view = if (repo.selectorMode) when (repo.selectorView) { "hidden" -> LiveModes.View.HIDDEN; "all" -> LiveModes.View.ALL; else -> LiveModes.View.ACTIVE } else LiveModes.View.ACTIVE
     val browseAll = view.showsHidden
     var popup by remember { mutableStateOf<String?>(null) }
     var menuCh by remember { mutableStateOf<Item?>(null) }
@@ -373,9 +374,6 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
         }
     }
 
-    fun viewOpts(close: () -> Unit): List<Pair<String, () -> Unit>> = LiveModes.View.values().map { v ->
-        ((if (v == view) "✓  " else "     ") + v.label) to { view = v; close() }
-    } + listOf("Select Channels" to { sel = emptySet(); close() })
 
     @Composable
     fun ChannelList(modifier: Modifier) {
@@ -629,13 +627,24 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
     when (popup) {
         "modes" -> ModeMenu(repo, rows.filter { it.on }.map { it.ch }) { popup = null }
         "langs" -> LanguagePicker(repo, allLangs) { popup = null }
-        "more" -> ChoiceDialog("Options", listOf(
+        "more" -> if (repo.selectorMode) {
+            // Channel selector mode (same menu as the TV): only what the list shows, and the way out
+            val v = repo.selectorView
+            fun mark(k: String, t: String) = (if (v == k) "✓  " else "     ") + t
+            ChoiceDialog("Channel selector mode", listOf(
+                mark("active", "Only active") to { repo.selectorView = "active"; popup = null },
+                mark("hidden", "Only inactive") to { repo.selectorView = "hidden"; popup = null },
+                mark("all", "Show all") to { repo.selectorView = "all"; popup = null },
+                "Exit channel selector mode" to { repo.setSelector(false); popup = null }
+            ), focusKey = "more-selector", onClose = { popup = null })
+        } else ChoiceDialog("Options", listOf(
             AppChrome.GO_HOME to { popup = null; AppChrome.goHome() },
             "Expand All" to { expandAll(); popup = null },
             "Collapse All" to { collapseAll(); popup = null },
             "Catalog Selector" to { popup = null; go(Screen.Categories) },
-            "Channel selector mode: " + (if (repo.selectorMode) "On" else "Off") to { repo.setSelector(!repo.selectorMode); popup = null }
-        ) + viewOpts { popup = null } + listOf("Exit ${ctx.getString(R.string.app_name)}" to { popup = null; exitApp(ctx) }), focusKey = "more", onClose = { popup = null })
+            "Channel selector mode" to { popup = null; repo.selectorView = "all"; repo.selectorMode = true },
+            "Exit ${ctx.getString(R.string.app_name)}" to { popup = null; exitApp(ctx) }
+        ), focusKey = "more", onClose = { popup = null })
     }
     menuCh?.let { ch ->
         val row = paneRows.firstOrNull { it.ch.key == ch.key } ?: rows.firstOrNull { it.ch.key == ch.key }
