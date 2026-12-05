@@ -450,7 +450,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         if (lf == "nav" || lf == "search" || topBarFocused) return@LaunchedEffect
         if (DownFocus.shouldMoveToContent(placeholderFocused, topBarFocused)) {
             when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
-                DownFocus.Target.HERO -> runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { heroFr.requestFocus() } }
+                DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { heroPlayFr.requestFocus() } }
                 DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
                 DownFocus.Target.PLACEHOLDER -> {}
             }
@@ -458,7 +458,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         }
         if (lf == null || lf == "hero") {
             when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
-                DownFocus.Target.HERO -> runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { placeholderFr.requestFocus() } }
+                DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { placeholderFr.requestFocus() } }
                 DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
                 DownFocus.Target.PLACEHOLDER -> runCatching { placeholderFr.requestFocus() }
             }
@@ -514,7 +514,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val resumeLoad: () -> Unit = { repo.resumeLoading() }
     fun focusContent() {
         when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
-            DownFocus.Target.HERO -> runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { heroFr.requestFocus() } }
+            DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { heroPlayFr.requestFocus() } }
             DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
             DownFocus.Target.PLACEHOLDER -> runCatching { placeholderFr.requestFocus() }
         }
@@ -619,6 +619,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                             runCatching { firstRowFr.requestFocus() }
                         }
                     },
+                    billFr = heroFr,
                     onOpenMenu = if (railOnTv) ({ SideMenu.open(heroPlayFr) }) else null)
             }
             // A focusable target so Down from the top bar always has somewhere to go, even while rows are building.
@@ -832,14 +833,15 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
 @Composable
 private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: String, onPlay: () -> Unit, onInfo: () -> Unit, playModifier: Modifier,
                  heroModifier: Modifier = Modifier, slide: Int = 0, slides: Int = 1, onTouch: () -> Unit = {}, onStep: (Int) -> Unit = {},
-                 onUp: (() -> Unit)? = null, onOpenMenu: (() -> Unit)? = null, onDown: (() -> Unit)? = null) {
+                 onUp: (() -> Unit)? = null, onOpenMenu: (() -> Unit)? = null, onDown: (() -> Unit)? = null, billFr: FocusRequester? = null) {
     val meta = rememberMeta(raw)
     val item = raw.withMeta(meta)
     var fav by remember(item.key) { mutableStateOf(repo.isFav(item)) }
     val name = HeroTitle.display(item.name, meta?.title?.ifEmpty { null }, episode = item.isEpisode() || item.isEpisodeLike())
     val screenH = LocalConfiguration.current.screenHeightDp
     val heroH = if (isTv) (screenH * 0.86f).dp.coerceAtLeast(380.dp) else 280.dp
-    val backdrop = HeroArt.firstUrl(BackdropArt.distinct(meta?.backdrop, item.img), item.img).ifEmpty { null }
+    // A real backdrop is shown full size and sharp; with only a poster, the poster is shown crisp beside the text instead of stretched
+    val backdrop = BackdropArt.distinct(meta?.backdrop, item.img)?.let { HeroArt.sharpUrl(it) }?.ifEmpty { null }
     // Full-bleed billboard on TV. Up goes to the top menu, Down reaches Play.
     // Left on a hero button moves to the previous button; Left on Play (or on the first
     // slide, when the billboard itself is focused) opens the side menu. Right / Left on
@@ -853,32 +855,26 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
             onTouch()
             when (e.key) {
-                Key.DirectionLeft -> {
-                    if (!billboardFocused) return@onKeyEvent false
-                    when (HeroNav.onLeft(-1, slide, slides, onOpenMenu != null)) {
-                        HeroNav.Action.PREV_SLIDE -> { onStep(-1); true }
-                        HeroNav.Action.TO_MENU -> { onOpenMenu?.invoke(); true }
-                        else -> false
-                    }
-                }
-                Key.DirectionRight -> {
-                    if (!billboardFocused) return@onKeyEvent false
-                    if (HeroNav.onRight(-1, 3, slide, slides) == HeroNav.Action.NEXT_SLIDE) { onStep(1); true } else false
-                }
+                // Left / Right on the banner page through the slides (wrapping around)
+                Key.DirectionLeft -> if (billboardFocused && slides > 1) { onStep(-1); true } else false
+                Key.DirectionRight -> if (billboardFocused && slides > 1) { onStep(1); true } else false
                 Key.DirectionUp -> { onUp?.invoke(); onUp != null }
                 else -> false
             }
         }) {
         if (backdrop != null) {
             androidx.compose.animation.Crossfade(backdrop, animationSpec = androidx.compose.animation.core.tween(Motion.MS), label = "hero") { url ->
-                Poster(url, name, Modifier.fillMaxSize(), ContentScale.Crop, initialsSize = 1, decode = 800)
+                Poster(url, name, Modifier.fillMaxSize(), ContentScale.Crop, initialsSize = 1, decode = if (isTv) 1600 else 1000)
             }
         } else {
             Box(Modifier.fillMaxSize().background(
                 Brush.linearGradient(listOf(Color(0xFF0B1826), Color(0xFF12304F), Color(0xFF071018)))))
         }
-        Box(Modifier.fillMaxSize().background(Color(0x4D000000)))
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Pal.Bg.copy(alpha = 0.92f), Pal.Bg.copy(alpha = 0.45f), Color.Transparent))))
+        if (backdrop == null && isTv && item.img.isNotEmpty()) Poster(item.img, name,
+            Modifier.align(Alignment.CenterEnd).padding(end = 72.dp, top = 48.dp, bottom = 48.dp).fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(Radii.poster)),
+            ContentScale.Crop, initialsSize = 1, decode = 900)
+        // Light dimming only on the text side so the picture stays clear
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Pal.Bg.copy(alpha = 0.90f), 0.45f to Pal.Bg.copy(alpha = 0.40f), 0.75f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Pal.Bg)))
         Row(Modifier.fillMaxSize().padding(start = if (isTv) 56.dp else hPad, end = if (isTv) 56.dp else hPad,
             top = if (isTv) Layout.floatTop(true) + 8.dp else 18.dp, bottom = if (isTv) 36.dp else 18.dp), verticalAlignment = Alignment.Bottom) {
@@ -894,7 +890,7 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when (e.key) {
                                 Key.DirectionLeft -> if (leftmost && onOpenMenu != null) { onOpenMenu.invoke(); true } else false
-                                Key.DirectionUp -> if (onUp != null) { onUp.invoke(); true } else false
+                                Key.DirectionUp -> if (billFr != null && runCatching { billFr.requestFocus() }.isSuccess) true else if (onUp != null) { onUp.invoke(); true } else false
                                 Key.DirectionDown -> if (onDown != null) { onDown.invoke(); true } else false
                                 else -> false
                             }

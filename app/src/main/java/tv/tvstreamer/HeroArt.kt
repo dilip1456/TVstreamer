@@ -14,6 +14,10 @@ object HeroArt {
             .replace("/original", "/w780")
     }
 
+    /** Full-size backdrop for the big banner: a stored TMDB w780 / w500 URL is upgraded to w1280 so it stays sharp. */
+    fun sharpUrl(url: String): String = url.trim()
+        .replace("/w780/", "/w1280/").replace("/w500/", "/w1280/").replace("/w300/", "/w1280/")
+
     /** Backdrop if we already have one; otherwise the poster, so the hero is never a blank box. */
     fun firstUrl(backdrop: String?, poster: String): String {
         val b = backdrop?.trim().orEmpty()
