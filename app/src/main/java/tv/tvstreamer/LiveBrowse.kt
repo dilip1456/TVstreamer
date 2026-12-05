@@ -54,11 +54,11 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     var sel by remember { mutableStateOf(repo.store.cacheRead("live_last_cat.txt")?.trim()?.takeIf { it.isNotEmpty() }) }
     val entry = book.find(sel) ?: LiveBook.start(book, sel)
     val base = remember(entry?.id, book) { entry?.let { book.channelsOf(it.id) }.orEmpty() }
-    // Selector mode: each category is split into tabs by language (switch with Left / Right)
+    // Each category is split into tabs by language, in every mode (switch with Left / Right)
     val chInfo = repo.liveIndex.info
     fun langOf(c: Item) = chInfo[c.key]?.lang?.takeIf { it.isNotBlank() } ?: "Other"
-    val langTabs = remember(base, chInfo, repo.selectorMode) {
-        if (!repo.selectorMode) emptyList() else base.groupingBy { langOf(it) }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
+    val langTabs = remember(base, chInfo) {
+        base.groupingBy { langOf(it) }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value }
     }
     var tab by remember(entry?.id) { mutableStateOf("All") }
     val tabNow = if (tab == "All" || langTabs.any { it.first == tab }) tab else "All"
@@ -241,7 +241,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                     LazyColumn(Modifier.fillMaxSize().onFocusChanged { listHasFocus = it.hasFocus }
                         .onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            if (repo.selectorMode && langTabs.size > 1 && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
+                            if (langTabs.size > 1 && (e.key == Key.DirectionLeft || e.key == Key.DirectionRight)) {
                                 val names = listOf("All") + langTabs.map { it.first }
                                 val n = names.indexOf(tabNow) + (if (e.key == Key.DirectionRight) 1 else -1)
                                 if (n in names.indices) { tab = names[n]; return@onPreviewKeyEvent true }
