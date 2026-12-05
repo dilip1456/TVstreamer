@@ -69,6 +69,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     // Category menu (Menu key or hold OK on a category): hide / show, reorder
     var catMenu by remember { mutableStateOf<LiveBook.Entry?>(null) }
     var reorder by remember { mutableStateOf<String?>(null) }
+    val railReqs = remember { mutableMapOf<String, FocusRequester>() }
     var orderBefore by remember { mutableStateOf<List<String>?>(null) }
     fun moveType(step: Int) {
         val id = reorder ?: return
@@ -119,6 +120,19 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             focused = null; focusKey = chans.firstOrNull()?.key; lastIdx = 0
             if (chans.isNotEmpty()) { delay(60); focusTarget() }
         }
+    }
+
+    // Closing a menu puts focus back where it was: the channel row, or the category the menu was opened on
+    var prevMenu by remember { mutableStateOf<Item?>(null) }
+    LaunchedEffect(menu) {
+        if (menu == null && prevMenu != null) { delay(60); focusTarget() }
+        prevMenu = menu
+    }
+    var prevCat by remember { mutableStateOf<LiveBook.Entry?>(null) }
+    LaunchedEffect(catMenu) {
+        val was = prevCat
+        if (catMenu == null && was != null) { delay(60); runCatching { railReqs[was.id]?.requestFocus() } }
+        prevCat = catMenu
     }
 
     // The focused row left the list (removed from favourites, hidden) and nothing else holds focus: take it back
@@ -233,7 +247,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             }
             PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true, sound)
         }
-        Rail(book, entry?.id, railW, railHasFocus, railSelFr, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart)
+        Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart)
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
             .onFocusChanged { railHasFocus = it.hasFocus }
             .onPreviewKeyEvent { e ->
@@ -258,7 +272,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     catMenu?.let { e ->
         ChoiceDialog(e.title, listOf(
             (if (e.off) "Show category" else "Hide category") to { catMenu = null; repo.toggleLiveType(e.title) },
-            "Reorder category" to { catMenu = null; orderBefore = repo.liveTypeOrder; reorder = e.id; runCatching { railSelFr.requestFocus() } }),
+            "Reorder category" to { catMenu = null; orderBefore = repo.liveTypeOrder; reorder = e.id }),
             focusKey = "cat-menu", onClose = { catMenu = null })
     }
     menu?.let { ch ->
@@ -291,7 +305,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 }
 
 @Composable
-private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, moving: String?, onMenu: (LiveBook.Entry) -> Unit, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
+private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, reqs: MutableMap<String, FocusRequester>, moving: String?, onMenu: (LiveBook.Entry) -> Unit, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
     Column(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(Radii.panel))
         .background(if (open) Pal.Surface.copy(alpha = 0.97f) else Pal.Surface.copy(alpha = 0.55f)).padding(vertical = 4.dp)) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -299,6 +313,7 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                 var f by remember { mutableStateOf(false) }
                 val on = e.id == selId
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(Radii.row))
+                    .focusRequester(reqs.getOrPut(e.id) { FocusRequester() })
                     .then(if (on) Modifier.focusRequester(selFr) else Modifier)
                     .onFocusChanged { f = it.isFocused }
                     .onKeyEvent { k -> if (k.type == KeyEventType.KeyUp && k.key == Key.Menu) { onMenu(e); true } else false }
