@@ -79,9 +79,9 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         val i = names.indexOf(me); val j = i + step
         if (i < 0 || j !in names.indices) return
         val n = names.toMutableList(); n[i] = n[j]; n[j] = me
-        repo.setLiveTypeOrder(n)
+        repo.saveLiveTypeOrder(n)
     }
-    BackHandler(enabled = reorder != null) { orderBefore?.let { repo.setLiveTypeOrder(it) }; reorder = null }
+    BackHandler(enabled = reorder != null) { orderBefore?.let { repo.saveLiveTypeOrder(it) }; reorder = null }
     var top by remember { mutableStateOf(false) }
     var listHasFocus by remember { mutableStateOf(false) }
     val targetFr = remember { FocusRequester() }

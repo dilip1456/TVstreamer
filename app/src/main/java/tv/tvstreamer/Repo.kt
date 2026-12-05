@@ -912,7 +912,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     /** Live TV categories: hidden ones are kept in the hidden set ("ltype:News"), the order is saved per profile. */
     var liveTypeOrder by mutableStateOf(store.liveTypeOrder)
         private set
-    fun setLiveTypeOrder(v: List<String>) { liveTypeOrder = v; store.liveTypeOrder = v }
+    fun saveLiveTypeOrder(v: List<String>) { liveTypeOrder = v; store.liveTypeOrder = v }
     fun toggleLiveType(t: String) {
         val k = "ltype:$t"
         hidden = if (k in hidden) hidden - k else hidden + k
