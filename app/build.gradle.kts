@@ -23,8 +23,8 @@ android {
         applicationId = "tv.tvstreamer"
         minSdk = 23
         targetSdk = 34
-        versionCode = 158
-        versionName = "2.5.2"
+        versionCode = 159
+        versionName = "2.5.3"
         // Built-in Google sign-in client (TV / limited-input type). Supplied only by the CI secrets
         // GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (or the same-named env vars / Gradle properties locally);
         // empty when missing, and the app then asks for a client under Settings > Google account > Advanced.

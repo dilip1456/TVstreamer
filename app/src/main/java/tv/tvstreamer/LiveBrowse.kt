@@ -221,7 +221,10 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             .onFocusChanged { railHasFocus = it.hasFocus }
             .onPreviewKeyEvent { e ->
                 // Left from the categories opens the main menu (same as the other tabs)
-                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { SideMenu.open(); true } else false
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { SideMenu.open(); true }
+                // Right goes back to the channel you were on, not the row beside the category
+                else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight && chans.isNotEmpty()) { scope.launch { focusTarget() }; true }
+                else false
             }) { e -> pick(e) }
     }
 
