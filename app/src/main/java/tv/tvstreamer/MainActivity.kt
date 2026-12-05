@@ -538,6 +538,8 @@ fun App(repo: Repo) {
             }
         }
         if (splash) BrandSplash(ready = splashReady) { splash = false }
+        LaunchedEffect(splash) { if (!splash && !repo.store.tourSeen) { kotlinx.coroutines.delay(1200); Tour.start() } }
+        if (!splash && Tour.open) TourOverlay { Tour.open = false; repo.store.tourSeen = true }
         }
     }
 }

@@ -391,6 +391,11 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     }
 
     /** Chosen sort order per place (tab / grid). */
+    /** The first-run walkthrough was shown on this device. */
+    var tourSeen: Boolean
+        get() = p.getBoolean("tour_seen", false)
+        set(v) { p.edit().putBoolean("tour_seen", v).apply() }
+
     /** Live list preview plays with sound (turn off to keep it silent while browsing). */
     var previewSound: Boolean
         get() = p.getBoolean("preview_sound", true)

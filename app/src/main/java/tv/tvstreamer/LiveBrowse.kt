@@ -316,6 +316,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         Box(Modifier.fillMaxSize()) {
             Label("Channel selector mode", Ts.CAPTION, Pal.OnFocusPill,
                 Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 16.dp).clip(RoundedCornerShape(50)).background(Pal.Accent).padding(horizontal = 12.dp, vertical = 4.dp))
+            Label("OK: play     Double OK: show or hide channel     Menu: options", Ts.CAPTION, Pal.Text,
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).clip(RoundedCornerShape(50)).background(Pal.Surface.copy(alpha = 0.92f)).padding(horizontal = 14.dp, vertical = 5.dp))
         }
     }
 }
