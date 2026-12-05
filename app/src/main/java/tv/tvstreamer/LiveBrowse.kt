@@ -331,6 +331,21 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     }
 }
 
+/** One icon per Live category. */
+private fun catIcon(e: LiveBook.Entry): androidx.compose.ui.graphics.vector.ImageVector = if (e.kind == LiveBook.Kind.FOLDER) Ic.Star else when (e.title) {
+    LiveKind.NEWS -> Ic.News
+    LiveKind.SPORTS -> Ic.Trophy
+    LiveKind.ENT -> Ic.Play
+    LiveKind.MOVIES -> Ic.Movie
+    LiveKind.KIDS -> Ic.Face
+    LiveKind.MUSIC -> Ic.Audio
+    LiveKind.DOCS -> Ic.Info
+    LiveKind.RELIGIOUS -> Ic.Heart
+    LiveKind.REGIONAL -> Ic.Globe
+    LiveKind.ADULT -> Ic.Lock
+    else -> Ic.Channels
+}
+
 @Composable
 private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, reqs: MutableMap<String, FocusRequester>, moving: String?, onMenu: (LiveBook.Entry) -> Unit, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
     Column(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(Radii.panel))
@@ -349,7 +364,7 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
-                        Label(if (e.kind == LiveBook.Kind.FOLDER) "★" else e.title.take(1).uppercase(), Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
+                        androidx.compose.material3.Icon(catIcon(e), e.title, tint = if (f || moving == e.id) Pal.OnFocusPill else Pal.PrimaryText, modifier = Modifier.size(15.dp))
                     }
                     if (open) {
                         Label((if (moving == e.id) "↕ " else "") + e.title + (if (e.off) "  (hidden)" else ""), Ts.SECONDARY,
