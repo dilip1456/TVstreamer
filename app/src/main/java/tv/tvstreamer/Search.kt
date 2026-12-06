@@ -285,6 +285,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         if (few) repo.lib.searchSweep()
     }
     var aiMenu by remember { mutableStateOf<Item?>(null) }
+    var menuVer by remember { mutableIntStateOf(0) }
     var chMenu by remember { mutableStateOf<Item?>(null) }
     val posterW = posterWidth(isTv)
     val hPad = if (isTv) 48.dp else 12.dp
@@ -414,7 +415,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
                     val p0 = firstMod()
                     gridItemsIndexed(pr.groups, key = { i, g -> "person|$i|${g.key}" }) { i, g ->
                         PosterCard(g.best, posterW, null, if (i == 0) p0 else Modifier, { open(g.best) },
-                            { repo.toggleFav(g.best) }, fav = repo.isFav(g.best), versions = g.items.size) { Keys.focused = g.best }
+                            { aiMenu = g.best; menuVer = g.items.size }, fav = repo.isFav(g.best), versions = g.items.size) { Keys.focused = g.best }
                     }
                 }
                 for ((title, list) in listOf("Movies" to r.movies, "TV Series" to r.series)) {
@@ -423,13 +424,13 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
                     val m0 = firstMod()
                     gridItemsIndexed(list, key = { i, g -> "$title|$i|${g.key}" }) { i, g ->
                         PosterCard(g.best, posterW, null, if (i == 0) m0 else Modifier, { open(g.best) },
-                            { repo.toggleFav(g.best) }, fav = repo.isFav(g.best), versions = g.items.size) { Keys.focused = g.best }
+                            { aiMenu = g.best; menuVer = g.items.size }, fav = repo.isFav(g.best), versions = g.items.size) { Keys.focused = g.best }
                     }
                 }
             }
         }
-        aiMenu?.let { m -> TitleMenu(repo, m, 0, open, { play(listOf(it), 0) }) { aiMenu = null } }
-        chMenu?.let { ch -> ChannelContextMenu(repo, ch, repo.isOn(ch), onShowHide = { repo.toggleOn(ch) }, onSelect = {}, onClose = { chMenu = null }) }
+        aiMenu?.let { m -> TitleMenu(repo, m, menuVer, open, { play(listOf(it), 0) }) { aiMenu = null } }
+        chMenu?.let { ch -> ChannelContextMenu(repo, ch, repo.chOn(ch), onShowHide = { repo.toggleCh(ch) }, onSelect = {}, onClose = { chMenu = null }) }
     }
 }
 

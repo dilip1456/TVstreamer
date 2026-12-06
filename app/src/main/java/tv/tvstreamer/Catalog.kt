@@ -282,7 +282,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     var menu by remember { mutableStateOf<Pair<Shelf, Item?>?>(null) }
     var listPick by remember { mutableStateOf<Item?>(null) }
     var listPickBefore by remember { mutableStateOf<List<String>?>(null) }
-    var sortMenu by remember { mutableStateOf(false) }
     var clearHist by remember { mutableStateOf(false) }
     var pageMenu by remember { mutableStateOf(false) }
     var updateMsg by remember { mutableStateOf("") }
@@ -564,7 +563,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     )
     Box(Modifier.fillMaxSize().background(Pal.Bg).onFocusChanged { rootFocus = it.hasFocus }.onKeyEvent { e ->
         // Options / Menu on the remote: page context menu (languages, sort). Cards that handle Menu keep their own.
-        if (isTv && e.type == KeyEventType.KeyUp && e.key == Key.Menu && menu == null && !pageMenu && !sortMenu) {
+        if (isTv && e.type == KeyEventType.KeyUp && e.key == Key.Menu && menu == null && !pageMenu) {
             pageMenu = true; true
         } else false
     }) {
@@ -592,7 +591,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                                     }
                                     PillButton(label, { go(Screen.Languages(mode, Screen.Home)) }, size = Ts.HEAD, primary = langs.isNullOrEmpty())
                                 }
-                                if (!langs.isNullOrEmpty()) item(key = "sort") { PillButton("Sort: " + Sorts.label(sort), { sortMenu = true }, size = Ts.HEAD) }
                             }
                         }
                         // TV: the picked languages are always listed at the top (change them from the Menu key)
@@ -841,15 +839,9 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
             ChoiceDialog("Options", buildList {
                 add(AppChrome.GO_HOME to { pageMenu = false; AppChrome.goHome() })
                 if (tabbed) add("Languages" to { pageMenu = false; go(Screen.Languages(mode, Screen.Home)) })
-                if (tabbed && !langs.isNullOrEmpty()) add("Sort: " + Sorts.label(sort) to { pageMenu = false; sortMenu = true })
                 add("Catalog Selector" to { pageMenu = false; go(Screen.Categories) })
                 add("Exit ${ctx.getString(R.string.app_name)}" to { pageMenu = false; exitApp(ctx) })
             }, focusKey = "page-menu") { pageMenu = false }
-        }
-        if (sortMenu) {
-            ChoiceDialog("Sort genre rows", Sorts.all.map { s ->
-                ((if (s == sort) "✓  " else "") + Sorts.label(s)) to { sort = s; repo.store.saveSort("tab:$mode", s); sortMenu = false; if (s != Sorts.ADDED) lib.more(mode, langs) }
-            }, focusKey = "sort") { sortMenu = false }
         }
     }
 }
@@ -1243,6 +1235,7 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
     var fav by remember(cur.key) { mutableStateOf(repo.isFav(cur)) }
     var reload by remember { mutableIntStateOf(0) }
     var more by remember { mutableStateOf(false) }
+    var simMenu by remember { mutableStateOf<Item?>(null) }
     var detailPick by remember { mutableStateOf(false) }
     var similar2 by remember { mutableStateOf<List<Item>?>(null) }
     var similarBusy by remember { mutableStateOf(false) }
@@ -1480,11 +1473,12 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
             val posterW = posterWidth(isTv)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(if (isTv) 14.dp else 10.dp), contentPadding = PaddingValues(vertical = 8.dp), modifier = Modifier.focusRestorer()) {
                 itemsIndexed(similar, key = { _, it -> it.key }) { _, it ->
-                    PosterCard(it, posterW, null, Modifier, { go(Screen.Detail(it, Screen.Detail(item, Screen.Home))) }, { })
+                    PosterCard(it, posterW, null, Modifier, { go(Screen.Detail(it, Screen.Detail(item, Screen.Home))) }, { simMenu = it }, fav = repo.isFav(it))
                 }
             }
         }
         }
+        simMenu?.let { m -> TitleMenu(repo, m, 0, { go(Screen.Detail(it, Screen.Detail(item, Screen.Home))) }, null) { simMenu = null } }
         if (more) {
             ChoiceDialog(name, focusKey = "more", opts = buildList {
                 add(AppChrome.GO_HOME to { more = false; AppChrome.goHome() })
