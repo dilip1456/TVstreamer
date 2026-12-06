@@ -72,7 +72,7 @@ class Library(private val repo: Repo) {
         const val FAIL_WINDOW = 15L * 60 * 1000
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + BgPool.dispatcher)
     private val work = Mutex()
     @Volatile private var all: List<Item> = emptyList()
     @Volatile private var byCat: Map<String, List<Item>> = emptyMap()
@@ -120,6 +120,16 @@ class Library(private val repo: Repo) {
         private set
 
     val hasData: Boolean get() = all.isNotEmpty()
+    private var kindMemo: Triple<Int, Int, Int>? = null
+    /** Titles saved so far: movies and series (counted once per catalog size, call off the main thread). */
+    fun kindCounts(): Pair<Int, Int> {
+        val list = all
+        kindMemo?.let { if (it.first == list.size) return it.second to it.third }
+        var s = 0
+        for (i in list) if (i.isSeries) s++
+        kindMemo = Triple(list.size, list.size - s, s)
+        return (list.size - s) to s
+    }
     val size: Int get() = all.size
 
     // ---- Languages ----

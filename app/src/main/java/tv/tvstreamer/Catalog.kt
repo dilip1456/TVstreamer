@@ -433,6 +433,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     var placeholderFocused by remember { mutableStateOf(false) }
     var topBarFocused by remember { mutableStateOf(false) }
     var rootFocus by remember { mutableStateOf(true) }
+    val loadStatus = rememberLoadStatus(repo)
     // TV side menu: Left on a row's first card (or the hero's Play button) opens the overlay menu
     val railOn = !AppUi.phoneNav
     val heroPlayFr = remember { FocusRequester() }
@@ -713,7 +714,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BlueyMark(size = Layout.LOGO_PHONE)
-                Spacer(Modifier.weight(1f))
+                Text(loadStatus, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                 AvatarButton { AppUi.accountMenu = true }
             }
         } else {
@@ -723,7 +724,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 { AppUi.accountMenu = true },
                 Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f)
                     .onFocusChanged { topBarFocused = it.hasFocus },
-                pill = load.pill,
+                pill = loadStatus,
                 onDown = { focusContent() },
                 chips = (if (mode == "home") homeLangs else langs).orEmpty().sorted().map { langChip(it) }
             ) { k ->
@@ -840,6 +841,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 add(AppChrome.GO_HOME to { pageMenu = false; AppChrome.goHome() })
                 if (tabbed) add("Languages" to { pageMenu = false; go(Screen.Languages(mode, Screen.Home)) })
                 add("Catalog Selector" to { pageMenu = false; go(Screen.Categories) })
+                add("Load more titles in background" to { pageMenu = false; Notice.show(repo.loadMoreInBackground()) })
                 add("Exit ${ctx.getString(R.string.app_name)}" to { pageMenu = false; exitApp(ctx) })
             }, focusKey = "page-menu") { pageMenu = false }
         }

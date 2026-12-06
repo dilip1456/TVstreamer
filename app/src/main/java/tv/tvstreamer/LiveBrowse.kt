@@ -41,6 +41,7 @@ import androidx.compose.foundation.horizontalScroll
  */
 @Composable
 fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit, onSearch: () -> Unit) {
+    val loadStatus = rememberLoadStatus(repo)
     // Phones use the same screen in a compact form: category chips on top, language tabs, one full-width channel list
     val compact = AppUi.phoneNav || !rememberIsTv()
     DisposableEffect(Unit) { repo.liveOpen = true; repo.liveIndex.ensure(repo.rawChannels, repo.liveCats); onDispose { repo.liveOpen = false } }
@@ -271,7 +272,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     Box(Modifier.fillMaxSize()) {
         TopNavBar("live", topTabs(go, onSearch), if (compact) null else ({ SideMenu.open() }), { AppUi.accountMenu = true },
             Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f).onFocusChanged { top = it.hasFocus },
-            chips = repo.liveLangs.orEmpty().sorted().map { langChip(it) },
+            chips = repo.liveLangs.orEmpty().sorted().map { langChip(it) }, pill = loadStatus,
             onDown = { if (chans.isNotEmpty()) scope.launch { focusTarget() } else runCatching { railSelFr.requestFocus() } }) { k ->
             if (k == "live") Modifier.focusRequester(navFr) else Modifier
         }

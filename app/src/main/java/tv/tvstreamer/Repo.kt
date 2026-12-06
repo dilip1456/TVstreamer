@@ -238,6 +238,12 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     fun stopLoading() { AppUi.loadMode = LoadProgress.Mode.STOPPED; lib.stop(); stopLive() }
     fun backgroundLoading() { AppUi.loadMode = LoadProgress.Mode.BACKGROUND }
     fun resumeLoading() { AppUi.loadMode = LoadProgress.Mode.AUTO; lib.resume(); resumeLive() }
+    /** More titles for the picked languages while you watch or browse: no panel, the counts in the top bar keep growing. */
+    fun loadMoreInBackground(): String {
+        AppUi.loadMode = LoadProgress.Mode.BACKGROUND
+        if (lib.stopped) lib.resume() else lib.more("", null, 60)
+        return "Loading more titles in the background"
+    }
 
     /** The channel list on the device (live.json): read once, kept in memory; get_genres / get_all_channels only via [fetch]. */
     val live = LiveSource(
@@ -332,7 +338,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         }
     }
 
-    private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + BgPool.dispatcher)
 
     /** Pull channels, categories and the whole movie / series catalog again (in the background). */
     fun refreshAll() { bg.launch { load(force = true) } }

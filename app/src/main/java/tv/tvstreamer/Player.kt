@@ -1217,6 +1217,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     if (!live) add("Audio Track" to { dialog = "audio" })
                     if (!live) add("Subtitles" to { dialog = "subs" })
                     add("Picture Size" to { dialog = "aspect" })
+                    add("Load more titles in background" to { toast(ctx, repo.loadMoreInBackground()); dialog = null })
                     if (live) add("Channel selector mode: " + (if (repo.selectorMode) "On" else "Off") to { repo.setSelector(!repo.selectorMode); dialog = null })
                     add("Sleep timer: " + (if (sleepMin == 0) "Off" else "$sleepMin min") to {
                         sleepMin = when (sleepMin) { 0 -> 30; 30 -> 60; 60 -> 90; else -> 0 }
@@ -1249,6 +1250,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
 @Composable
 fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: Any? = title, hint: String = "", onClose: () -> Unit) {
     val first = remember { FocusRequester() }
+    val hasIcons = remember(opts.size, title) { opts.any { menuIcon(it.first) != null } }
     LaunchedEffect(focusKey, opts.size) { delay(60); runCatching { first.requestFocus() } }
     PopupFrame(onClose, alignment = Alignment.CenterEnd) {
         Column(
@@ -1262,7 +1264,7 @@ fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: 
             Spacer(Modifier.height(2.dp))
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(opts) { i, (label, action) ->
-                    MenuEntry(label, action, if (i == 0) Modifier.focusRequester(first) else Modifier)
+                    MenuEntry(label, action, if (i == 0) Modifier.focusRequester(first) else Modifier, iconSlot = hasIcons)
                 }
             }
             if (hint.isNotEmpty()) Text(hint, color = Pal.Dim, fontSize = Ts.CAPTION.sp, lineHeight = (Ts.CAPTION + 4).sp,
@@ -1273,7 +1275,7 @@ fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: 
 
 /** One compact premium menu button: brand-blue pill and light text when focused. */
 @Composable
-fun MenuEntry(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, dim: Boolean = false) {
+fun MenuEntry(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, dim: Boolean = false, iconSlot: Boolean = false) {
     var f by remember { mutableStateOf(false) }
     val bg by androidx.compose.animation.animateColorAsState(
         when { f -> Pal.FocusPill; dim -> Color.Transparent; else -> Pal.Soft },
@@ -1288,8 +1290,40 @@ fun MenuEntry(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Text(label, color = when { f -> Pal.OnFocusPill; dim -> Pal.Dim; else -> Pal.Text }, fontSize = Ts.HEAD.sp,
-            fontWeight = if (f) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val tint = when { f -> Pal.OnFocusPill; dim -> Pal.Dim; else -> Pal.Text }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (iconSlot) {
+                val ic = menuIcon(label)
+                if (ic != null) androidx.compose.material3.Icon(ic, null, tint = tint, modifier = Modifier.size(18.dp)) else Spacer(Modifier.size(18.dp))
+            }
+            Text(label, color = tint, fontSize = Ts.HEAD.sp,
+                fontWeight = if (f) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** An icon for a menu entry, from its words (null: none). Menus that have any icon keep one aligned column for all. */
+fun menuIcon(label: String): ImageVector? {
+    val l = label.trim().trimStart('✓').trim().lowercase()
+    return when {
+        l.startsWith("unmute") -> Ic.VolumeUp
+        l.startsWith("mute") -> Ic.VolumeOff
+        l.startsWith("remove from") -> Ic.StarOutline
+        l.contains("favourite") || l.contains("watchlist") || l.contains("my channels") || l.startsWith("add to") -> Ic.Star
+        l.startsWith("hide") || l == "only inactive" -> Ic.EyeOff
+        l.startsWith("show") || l == "only active" || l.contains("selector mode") -> Ic.Eye
+        l.startsWith("catalog selector") -> Ic.Channels
+        l.startsWith("load more") -> Ic.Download
+        l.startsWith("audio") -> Ic.Audio
+        l.startsWith("subtitle") -> Ic.Subtitles
+        l.startsWith("picture") -> Ic.Aspect
+        l.startsWith("reload") || l.startsWith("retry") -> Ic.Restart
+        l.startsWith("reorder") || l.startsWith("move") -> Ic.Move
+        l.startsWith("play") || l.startsWith("resume") -> Ic.Play
+        l.startsWith("episodes") || l.startsWith("details") || l.startsWith("stream details") -> Ic.Info
+        l.startsWith("languages") -> Ic.Globe
+        l.startsWith("go to") || l.startsWith("home") -> Ic.Back
+        else -> null
     }
 }
 
