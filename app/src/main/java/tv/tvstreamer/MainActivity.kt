@@ -254,6 +254,7 @@ fun App(repo: Repo) {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     var tick by remember { mutableIntStateOf(0) }
     val search = remember { SearchState() }
+    LaunchedEffect(search.open) { AppUi.searchOpen = search.open }
     // Detail screen opened from a search result: Back from it brings the search overlay back
     var fromSearch by remember { mutableStateOf<Screen?>(null) }
     // Screen shown on the previous frame (to cut, not fade, when leaving the player)

@@ -64,6 +64,10 @@ object AppUi {
     var quickFav: (Item) -> Unit = {}
     /** Bumped each time the search overlay closes, so the screen can put focus back where search was opened. */
     var searchClosed by mutableIntStateOf(0)
+    /** The search overlay is open (screens leave focus alone). */
+    var searchOpen by mutableStateOf(false)
+    /** Bumped when a screen lost all focus: cards that were focused last take it back. */
+    var restoreTick by mutableIntStateOf(0)
     /** Stop / Load in Background while channels or the catalog are fetched (1.99.8). */
     var loadMode by mutableStateOf(LoadProgress.Mode.AUTO)
 }

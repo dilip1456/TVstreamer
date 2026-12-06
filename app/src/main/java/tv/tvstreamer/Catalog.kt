@@ -119,6 +119,10 @@ private fun RestoreFocus(repo: Repo, screen: String, key: String, fr: FocusReque
     LaunchedEffect(Unit) {
         if (repo.lastFocus[screen] == key) { delay(80); runCatching { fr.requestFocus() } }
     }
+    // The screen lost all focus (a menu changed the list): the card focused last takes it back
+    LaunchedEffect(AppUi.restoreTick) {
+        if (AppUi.restoreTick > 0 && repo.lastFocus[screen] == key) { delay(40); runCatching { fr.requestFocus() } }
+    }
     // Search closed (Back): back to the poster / channel focused before Search opened (1.55)
     LaunchedEffect(AppUi.searchClosed) {
         if (AppUi.searchClosed > 0 && SearchReturn.target(repo.lastFocus, screen) == key) { delay(80); runCatching { fr.requestFocus() } }
@@ -429,6 +433,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val firstRowFr = remember { FocusRequester() }
     var placeholderFocused by remember { mutableStateOf(false) }
     var topBarFocused by remember { mutableStateOf(false) }
+    var rootFocus by remember { mutableStateOf(true) }
     // TV side menu: Left on a row's first card (or the hero's Play button) opens the overlay menu
     val railOn = !AppUi.phoneNav
     val heroPlayFr = remember { FocusRequester() }
@@ -512,11 +517,25 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val stopLoad: () -> Unit = { repo.stopLoading() }
     val backgroundLoad: () -> Unit = { repo.backgroundLoading() }
     val resumeLoad: () -> Unit = { repo.resumeLoading() }
+    // Focus the first thing on the page. When it has scrolled out of composition (the page was scrolled down), go to the top first.
     fun focusContent() {
-        when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
-            DownFocus.Target.HERO -> runCatching { heroFr.requestFocus() }.onFailure { runCatching { heroPlayFr.requestFocus() } }
-            DownFocus.Target.FIRST_ROW -> runCatching { firstRowFr.requestFocus() }
-            DownFocus.Target.PLACEHOLDER -> runCatching { placeholderFr.requestFocus() }
+        val order = when (DownFocus.target(hero != null, shelvesShown.isNotEmpty())) {
+            DownFocus.Target.HERO -> listOf(heroFr, heroPlayFr, firstRowFr)
+            DownFocus.Target.FIRST_ROW -> listOf(firstRowFr)
+            DownFocus.Target.PLACEHOLDER -> listOf(placeholderFr)
+        }
+        fun tryAll() = order.any { runCatching { it.requestFocus() }.isSuccess }
+        if (!tryAll()) scope.launch { runCatching { state.scrollToItem(0) }; delay(80); tryAll() }
+    }
+    // Nothing on the page holds focus (a context menu changed the list, or the focused card went away): take it back,
+    // so the arrow keys never end up dead. Waits while a menu, search or the profile menu is open.
+    LaunchedEffect(rootFocus, Popups.any, AppUi.searchOpen, AppUi.accountMenu) {
+        if (!isTv || rootFocus || Popups.any || AppUi.searchOpen || AppUi.accountMenu) return@LaunchedEffect
+        delay(500)
+        if (!rootFocus && !Popups.any && !AppUi.searchOpen && !AppUi.accountMenu) {
+            AppUi.restoreTick++
+            delay(250)
+            if (!rootFocus) focusContent()
         }
     }
     // Back: close the rail if it has focus, else scroll to the top and focus this tab's menu item, then ask before exit.
@@ -543,7 +562,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         closeRail = { SideMenu.close() },
         focusTop = focusTop,
     )
-    Box(Modifier.fillMaxSize().background(Pal.Bg).onKeyEvent { e ->
+    Box(Modifier.fillMaxSize().background(Pal.Bg).onFocusChanged { rootFocus = it.hasFocus }.onKeyEvent { e ->
         // Options / Menu on the remote: page context menu (languages, sort). Cards that handle Menu keep their own.
         if (isTv && e.type == KeyEventType.KeyUp && e.key == Key.Menu && menu == null && !pageMenu && !sortMenu) {
             pageMenu = true; true
@@ -606,17 +625,18 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     playModifier = Modifier.focusRequester(heroPlayFr).onFocusChanged {
                         if (it.isFocused) { repo.lastFocus[screenKey] = "hero"; SideMenu.rememberContent(heroPlayFr) }
                     },
-                    heroModifier = Modifier.helpAnchor("hero").focusRequester(heroFr).onFocusChanged { if (it.isFocused) repo.lastFocus[screenKey] = "hero" }
+                    fillViewport = isTv,
+                    heroModifier = (if (isTv) Modifier.fillParentMaxHeight() else Modifier).helpAnchor("hero").focusRequester(heroFr).onFocusChanged { if (it.isFocused) repo.lastFocus[screenKey] = "hero" }
                         .focusProperties { up = navFr; down = heroPlayFr },
                     slide = heroIx, slides = slides.size, onTouch = { heroTouched = System.currentTimeMillis() },
                     onStep = { d -> heroTouched = System.currentTimeMillis(); heroIx = (heroIx + d).mod(slides.size.coerceAtLeast(1)) },
                     onUp = { runCatching { navFr.requestFocus() }.onFailure { focusTop() } },
                     onDown = {
-                        // The first row may be just off screen: scroll to it, then focus
-                        if (runCatching { firstRowFr.requestFocus() }.isFailure) scope.launch {
-                            runCatching { state.animateScrollBy(400f) }
-                            delay(60)
-                            runCatching { firstRowFr.requestFocus() }
+                        // Page down: the rows fill the screen, the banner is gone. Items: nav, hero, then the rows.
+                        scope.launch {
+                            runCatching { state.animateScrollToItem(2) }
+                            delay(80)
+                            if (runCatching { firstRowFr.requestFocus() }.isFailure) { delay(120); runCatching { firstRowFr.requestFocus() } }
                         }
                     },
                     billFr = heroFr,
@@ -654,6 +674,9 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 if (shelf.key == "onnow") { OnNowStrip(repo, shelf.items, hPad) { i -> play(shelf.items, i) }; return@items }
                 // Lazy: a category's items are requested only when its row is composed (scrolled into view)
                 if (shelf.cat != null && shelf.loading) LaunchedEffect(shelf.key) { repo.loadRow(shelf.cat) }
+                Column {
+                if (hero != null && isTv && shelf.key == shelvesShown.firstOrNull()?.key)
+                    Spacer(Modifier.height((LocalConfiguration.current.screenHeightDp * 0.13f).dp.coerceAtLeast(Layout.floatTop(true) + 8.dp)))
                 Box(if (shelf.key == shelvesShown.firstOrNull()?.key) Modifier.helpAnchor("row1") else Modifier) {
                 ShelfRow(repo, screenKey, shelf, isTv, hPad,
                     onLeftEdge = if (railOnTv) ({ SideMenu.open() }) else null,
@@ -680,6 +703,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                         }
                     }) else null
                 )
+                }
                 }
             }
         }
@@ -833,7 +857,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
 @Composable
 private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: String, onPlay: () -> Unit, onInfo: () -> Unit, playModifier: Modifier,
                  heroModifier: Modifier = Modifier, slide: Int = 0, slides: Int = 1, onTouch: () -> Unit = {}, onStep: (Int) -> Unit = {},
-                 onUp: (() -> Unit)? = null, onOpenMenu: (() -> Unit)? = null, onDown: (() -> Unit)? = null, billFr: FocusRequester? = null) {
+                 onUp: (() -> Unit)? = null, onOpenMenu: (() -> Unit)? = null, onDown: (() -> Unit)? = null, billFr: FocusRequester? = null, fillViewport: Boolean = false) {
     val meta = rememberMeta(raw)
     val item = raw.withMeta(meta)
     var fav by remember(item.key) { mutableStateOf(repo.isFav(item)) }
@@ -847,9 +871,9 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
     // slide, when the billboard itself is focused) opens the side menu. Right / Left on
     // the billboard page the carousel when not at that end.
     var billboardFocused by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().height(heroH)
+    // Order matters: focus observers and key handlers sit above focusable(), or they never see the banner's own focus
+    Box(Modifier.fillMaxWidth().then(if (fillViewport) Modifier else Modifier.height(heroH))
         .then(heroModifier)
-        .focusable()
         .onFocusChanged { billboardFocused = it.isFocused }
         .onKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -861,7 +885,8 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
                 Key.DirectionUp -> { onUp?.invoke(); onUp != null }
                 else -> false
             }
-        }) {
+        }
+        .focusable()) {
         if (backdrop != null) {
             androidx.compose.animation.Crossfade(backdrop, animationSpec = androidx.compose.animation.core.tween(Motion.MS), label = "hero") { url ->
                 Poster(url, name, Modifier.fillMaxSize(), ContentScale.Crop, initialsSize = 1, decode = if (isTv) 1600 else 1000)
@@ -885,20 +910,22 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
                 if (item.desc.isNotEmpty()) Text(item.desc, color = Pal.Desc, fontSize = if (isTv) Ts.ROW.sp else Ts.SECONDARY.sp,
                     maxLines = if (isTv) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(if (isTv) 0.58f else 1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val heroBtnKeys: (Boolean) -> Modifier = { leftmost ->
+                    val heroBtnKeys: (Int) -> Modifier = { pos ->
                         Modifier.onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when (e.key) {
-                                Key.DirectionLeft -> if (leftmost && onOpenMenu != null) { onOpenMenu.invoke(); true } else false
+                                // Left on Play / Right on Watchlist: the previous / next slide
+                                Key.DirectionLeft -> if (pos == 0 && slides > 1) { onStep(-1); true } else if (pos == 0 && onOpenMenu != null) { onOpenMenu.invoke(); true } else false
+                                Key.DirectionRight -> if (pos == 2 && slides > 1) { onStep(1); true } else false
                                 Key.DirectionUp -> if (billFr != null && runCatching { billFr.requestFocus() }.isSuccess) true else if (onUp != null) { onUp.invoke(); true } else false
                                 Key.DirectionDown -> if (onDown != null) { onDown.invoke(); true } else false
                                 else -> false
                             }
                         }
                     }
-                    PillButton(playLabel.ifEmpty { "Play" }, onPlay, playModifier.onFocusChanged { if (it.isFocused) Keys.focused = raw }.then(heroBtnKeys(true)), primary = true, icon = Ic.Play)
-                    PillButton("More info", onInfo, heroBtnKeys(false))
-                    PillButton("Watchlist", { repo.toggleFav(raw); fav = repo.isFav(raw) }, heroBtnKeys(false), icon = if (fav) Ic.Check else Ic.Add)
+                    PillButton(playLabel.ifEmpty { "Play" }, onPlay, playModifier.onFocusChanged { if (it.isFocused) Keys.focused = raw }.then(heroBtnKeys(0)), primary = true, icon = Ic.Play)
+                    PillButton("More info", onInfo, heroBtnKeys(1))
+                    PillButton("Watchlist", { repo.toggleFav(raw); fav = repo.isFav(raw) }, heroBtnKeys(2), icon = if (fav) Ic.Check else Ic.Add)
                     if (slides > 1) {
                         Spacer(Modifier.width(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
