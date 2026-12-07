@@ -81,6 +81,9 @@ object Layout {
     fun side(tv: Boolean) = if (tv) TV_SIDE else PHONE_SIDE
 }
 
+/** Set when a top bar tab switched the screen by focus alone, so the next bar grabs focus. */
+object BarSwitch { var pending = false }
+
 /** One entry of the TV top menu. [icon]: drawn instead of the label (the label is still read out). */
 class TopTab(val key: String, val label: String, val icon: ImageVector? = null, val onClick: () -> Unit)
 
@@ -105,6 +108,14 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
     val count = tabs.size + 1
     val frs = remember(count) { List(count) { FocusRequester() } }
     var ix by remember { mutableIntStateOf(-1) }
+    // After a switch made from the bar, the new screen's bar takes focus on its own tab so Left / Right keep going
+    LaunchedEffect(Unit) {
+        if (BarSwitch.pending) {
+            BarSwitch.pending = false
+            val me = tabs.indexOfFirst { it.key == current }
+            if (me >= 0) repeat(6) { kotlinx.coroutines.delay(120); if (runCatching { frs[me].requestFocus() }.isSuccess) return@LaunchedEffect }
+        }
+    }
     Box(
         modifier.fillMaxWidth().chromeBar()
             .padding(start = Layout.TV_SIDE, end = Layout.TV_SIDE, top = Layout.TV_TOP, bottom = 6.dp)
@@ -115,6 +126,9 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
             } }, onMove = { n ->
                 ix = n
                 runCatching { frs.getOrNull(n)?.requestFocus() }
+                // Moving onto Home / Movies / TV Shows / Live TV opens it right away, no OK needed
+                val t = tabs.getOrNull(n)
+                if (t != null && t.key != "search" && t.key != current) { BarSwitch.pending = true; t.onClick() }
             }, onDown = onDown)
             .onFocusChanged { if (!it.hasFocus) ix = -1 }
             .focusRestorer(),
