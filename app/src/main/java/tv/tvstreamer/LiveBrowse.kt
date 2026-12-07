@@ -334,11 +334,11 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 focusKey = "selector-menu", onClose = { menu = null })
         } else {
             val fav = repo.isFav(ch)
-            ChoiceDialog(ch.name, hint = if (compact) "Tap: play\nDouble tap: hide channel\nHold: add or remove favourite" else "OK: play\nDouble OK: hide channel\nHold OK: add or remove favourite\nRewind, Fast forward: language tab\nLeft: categories", opts = listOf((if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
+            ChoiceDialog(ch.name, hint = if (compact) "Tap: play\nDouble tap: hide channel\nHold: add or remove favourite" else "OK: play\nDouble OK: hide channel\nHold OK: add or remove favourite\nRewind, Fast forward: language tab\nLeft: categories", opts = listOf("Channel selector mode" to { menu = null; repo.selectorView = "all"; repo.selectorMode = true },
+                (if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
                 "Hide channel" to { menu = null; toggleHere(ch) },
                 (if (sound) "Mute mini player" else "Unmute mini player") to { toggleSound(); menu = null },
-                "Catalog Selector" to { menu = null; go(Screen.Categories) },
-                "Channel selector mode" to { menu = null; repo.selectorView = "all"; repo.selectorMode = true }), onClose = { menu = null })
+                "Catalog Selector" to { menu = null; go(Screen.Categories) }), onClose = { menu = null })
         }
     }
     if (repo.selectorMode) {

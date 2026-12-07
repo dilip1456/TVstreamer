@@ -300,6 +300,16 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                     SettingRow("Last crash report", c.lineSequence().firstOrNull().orEmpty()) { note = if (copyText(ctx, "Crash report", c)) "Report copied to the clipboard" else c.take(700) }
                 }
                 SettingRow("Help mode", "Bubbles that point out how to use each screen") { Help.start() }
+                run {
+                    val lib = repo.lib
+                    val st = remember(lib.size, lib.totalsVer, lib.version) { lib.status() }
+                    fun line(name: String, have: Int, all: Int) = if (all > 0) "$name: %,d saved of %,d on the portal".format(have, all) else "$name: %,d saved".format(have)
+                    val counted = if (st.counted < st.cats) "Portal totals are known for ${st.counted} of ${st.cats} categories, so the portal figures are a minimum. Use Count the whole catalog to complete them."
+                        else "Portal totals are complete."
+                    val full = line("Movies", st.movies, st.moviesTotal) + "\n" + line("Series", st.series, st.seriesTotal) + "\nChannels: %,d (the whole channel list is always loaded)".format(repo.channels.size) + "\n\n" + counted
+                    SettingRow("Catalog status", if (st.moviesTotal > 0) "%,d of %,d movies".format(st.movies, st.moviesTotal) else "%,d movies saved".format(st.movies)) { learn = "Catalog status" to full }
+                    SettingRow("Count the whole catalog", if (lib.counting.isNotEmpty()) lib.counting else "${st.counted} of ${st.cats} categories counted") { note = lib.countCatalog() }
+                }
                 SettingRow("Stream log", "Recent portal and stream requests, for troubleshooting") { showLog = true }
                 if (repo.showAdult) {
                     SettingRow("Ratings checked", if (repo.lib.certTotal == 0) "Waiting for the catalog" else "%,d of %,d".format(repo.lib.certDone, repo.lib.certTotal)) {}

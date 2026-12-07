@@ -4,6 +4,7 @@ import android.os.Process
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,6 +22,8 @@ object BgPool {
 fun rememberLoadStatus(repo: Repo): String {
     val lib = repo.lib
     val kinds by produceState(0 to 0, lib.size, lib.version) { value = withContext(Dispatchers.Default) { lib.kindCounts() } }
-    val busy = lib.loading || repo.liveFetching
-    return (if (busy) "⟳ " else "") + "Movies %,d  ·  Shows %,d  ·  Channels %,d".format(kinds.first, kinds.second, repo.channels.size)
+    val busy = lib.loading || repo.liveFetching || lib.counting.isNotEmpty()
+    val st = remember(lib.size, lib.totalsVer, lib.version) { lib.status() }
+    fun part(name: String, have: Int, all: Int) = "$name %,d".format(have) + if (all > have) " / %,d".format(all) else ""
+    return (if (busy) "⟳ " else "") + part("Movies", kinds.first, st.moviesTotal) + "  ·  " + part("Shows", kinds.second, st.seriesTotal) + "  ·  Channels %,d".format(repo.channels.size)
 }

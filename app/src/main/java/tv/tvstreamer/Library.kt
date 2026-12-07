@@ -120,6 +120,61 @@ class Library(private val repo: Repo) {
         private set
 
     val hasData: Boolean get() = all.isNotEmpty()
+    // ---- What the portal has, against what is saved here ----
+    /** The portal's own total_items per category, noted from every page fetched and from "Count the catalog". */
+    private val catTotal = ConcurrentHashMap<String, Int>()
+    private var totalsRead = false
+    var totalsVer by mutableIntStateOf(0)
+        private set
+    /** "Counting 12 of 340" while the count runs (empty otherwise). */
+    var counting by mutableStateOf("")
+        private set
+
+    class CatalogStatus(val movies: Int, val series: Int, val moviesTotal: Int, val seriesTotal: Int, val counted: Int, val cats: Int)
+
+    private fun readTotals() {
+        if (totalsRead) return
+        totalsRead = true
+        runCatching {
+            val o = org.json.JSONObject(repo.store.cacheRead("cat_totals.json") ?: return@runCatching)
+            o.keys().forEach { k -> catTotal.putIfAbsent(k, o.optInt(k)) }
+        }
+    }
+    private fun writeTotals() { runCatching { repo.store.cacheWrite("cat_totals.json", org.json.JSONObject(catTotal.toMap()).toString()) } }
+
+    fun status(): CatalogStatus {
+        readTotals()
+        val (m, s) = kindCounts()
+        val cats = repo.vodCats
+        fun sum(tab: String) = cats.filter { catForTab(it, tab) }.sumOf { catTotal[it.id] ?: 0 }
+        return CatalogStatus(m, s, sum("movies"), sum("series"), cats.count { it.id in catTotal }, cats.size)
+    }
+
+    /** Page 1 of every category not counted yet, gently (same gaps and pause as all fetching): fills in the portal's totals. */
+    fun countCatalog(): String {
+        if (counting.isNotEmpty()) return "Already counting"
+        if (stopped) return "Loading is stopped. Resume it first"
+        readTotals()
+        val todo = repo.vodCats.filter { it.id !in catTotal }
+        if (todo.isEmpty()) return "Every category is counted"
+        scope.launch {
+            var n = 0
+            try {
+                for (c in todo) {
+                    if (stopped) break
+                    while (repo.api.limiter.paused && !stopped) delay(1000)
+                    delay(pageGap())
+                    counting = "Counting ${++n} of ${todo.size}"
+                    try {
+                        val pg = repo.api.vodPage(c.id, 1, allowBig = false)
+                        if (pg.total > 0 || pg.items.isEmpty()) { catTotal[c.id] = pg.total; totalsVer++ }
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { /* skip this one */ }
+                }
+            } finally { counting = ""; totalsVer++; writeTotals() }
+        }
+        return "Counting the catalog in the background"
+    }
+
     private var kindMemo: Triple<Int, Int, Int>? = null
     /** Titles saved so far: movies and series (counted once per catalog size, call off the main thread). */
     fun kindCounts(): Pair<Int, Int> {
@@ -224,7 +279,7 @@ class Library(private val repo: Repo) {
         val who = account()
         if (owner != who) {
             all = emptyList(); byCat = emptyMap(); catMix = emptyMap(); complete = false; refreshedAt = 0; diskLoaded = false
-            catNext.clear(); catEnd.clear(); fewSpent.clear(); knownKeys.clear(); indexes = CatalogIndexes()
+            catNext.clear(); catEnd.clear(); catTotal.clear(); fewSpent.clear(); knownKeys.clear(); indexes = CatalogIndexes()
             poolMemo.clear(); cardMemo.clear(); owner = who; version++
         }
         job("start") {
@@ -527,7 +582,10 @@ class Library(private val repo: Repo) {
         repeat(2) { attempt ->
             try {
                 sessionPages++
-                return repo.api.vodPage(cat, p, fresh = p == 1 && !catNext.containsKey(cat), allowBig = !refresh).also { if (note.startsWith("The portal")) note = "" }
+                return repo.api.vodPage(cat, p, fresh = p == 1 && !catNext.containsKey(cat), allowBig = !refresh).also {
+                    if (note.startsWith("The portal")) note = ""
+                    if (cat != "*" && it.total > 0) { catTotal[cat] = it.total; totalsVer++ }
+                }
             } catch (e: CancellationException) { throw e
             } catch (e: PortalBusyException) { note = e.message ?: ""; return null
             } catch (e: Exception) {

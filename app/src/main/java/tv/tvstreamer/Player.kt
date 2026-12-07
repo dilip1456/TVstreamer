@@ -1211,6 +1211,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     ((if (aspect == k) "✓ " else "    ") + t) to { setAspect(k); dialog = null }
                 }
                 else -> buildList {
+                    if (live) add("Channel selector mode: " + (if (repo.selectorMode) "On" else "Off") to { repo.setSelector(!repo.selectorMode); dialog = null })
                     // Bar options that had no room on the one-line bar come first (Fullscreen is already listed below)
                     barOverflow.filter { it.key != "fs" && it.key != "move" && !(live && (it.key == "audio" || it.key == "subs" || it.key == "retry")) }.forEach { a -> add(a.label to { dialog = null; a.onClick() }) }
                     if (!live) add((if (repo.isFav(item)) WatchLists.REMOVE else WatchLists.ADD) to { repo.toggleFav(item); favTick++; dialog = null })
@@ -1218,7 +1219,6 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     if (!live) add("Subtitles" to { dialog = "subs" })
                     add("Picture Size" to { dialog = "aspect" })
                     add("Load more titles in background" to { toast(ctx, repo.loadMoreInBackground()); dialog = null })
-                    if (live) add("Channel selector mode: " + (if (repo.selectorMode) "On" else "Off") to { repo.setSelector(!repo.selectorMode); dialog = null })
                     add("Sleep timer: " + (if (sleepMin == 0) "Off" else "$sleepMin min") to {
                         sleepMin = when (sleepMin) { 0 -> 30; 30 -> 60; 60 -> 90; else -> 0 }
                         toast(ctx, if (sleepMin == 0) "Sleep timer off" else "Sleep timer: $sleepMin min")
@@ -1250,6 +1250,11 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
 @Composable
 fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: Any? = title, hint: String = "", onClose: () -> Unit) {
     val first = remember { FocusRequester() }
+    // Up on the first entry goes to the last one, Down on the last goes to the first
+    val reqs = remember(opts.size) { List(opts.size) { if (it == 0) first else FocusRequester() } }
+    var cur by remember(opts.size) { mutableIntStateOf(0) }
+    val menuState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val menuScope = rememberCoroutineScope()
     val hasIcons = remember(opts.size, title) { opts.any { menuIcon(it.first) != null } }
     LaunchedEffect(focusKey, opts.size) { delay(60); runCatching { first.requestFocus() } }
     PopupFrame(onClose, alignment = Alignment.CenterEnd) {
@@ -1262,9 +1267,16 @@ fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: 
             Text(title, color = Pal.Text2, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).then(if (opts.isEmpty()) Modifier.focusRequester(first).focusable() else Modifier))
             Spacer(Modifier.height(2.dp))
-            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.weight(1f, fill = false).onPreviewKeyEvent { e ->
+                val last = opts.size - 1
+                if (e.type != KeyEventType.KeyDown || last < 1) return@onPreviewKeyEvent false
+                val to = when { e.key == Key.DirectionUp && cur == 0 -> last; e.key == Key.DirectionDown && cur == last -> 0; else -> -1 }
+                if (to < 0) return@onPreviewKeyEvent false
+                menuScope.launch { runCatching { menuState.scrollToItem(to) }; delay(40); runCatching { reqs[to].requestFocus() } }
+                true
+            }, state = menuState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(opts) { i, (label, action) ->
-                    MenuEntry(label, action, if (i == 0) Modifier.focusRequester(first) else Modifier, iconSlot = hasIcons)
+                    MenuEntry(label, action, Modifier.focusRequester(reqs.getOrElse(i) { first }).onFocusChanged { if (it.isFocused) cur = i }, iconSlot = hasIcons)
                 }
             }
             if (hint.isNotEmpty()) Text(hint, color = Pal.Dim, fontSize = Ts.CAPTION.sp, lineHeight = (Ts.CAPTION + 4).sp,
