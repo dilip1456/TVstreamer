@@ -212,7 +212,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         val i = chans.indexOfFirst { it.key == ch.key }
         val nb = chans.getOrNull(i + 1) ?: chans.getOrNull(i - 1)
         // After the channel leaves the list the next one sits at the same index (or the previous one, at the end)
-        if (nb != null) { focusKey = nb.key; lastIdx = if (i + 1 < chans.size) i else i - 1; focused = null }
+        // The preview and the mini player switch to the next channel at once, not after the focus catches up
+        if (nb != null) { focusKey = nb.key; lastIdx = if (i + 1 < chans.size) i else i - 1; focused = nb }
         repo.toggleCh(ch)
         // Retry until the list has updated and the next channel really holds the cursor
         scope.launch { repeat(6) { delay(90); if (listHasFocus && focused?.key == focusKey) return@launch; focusTarget() } }

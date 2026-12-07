@@ -595,7 +595,6 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                             }
                         }
                         // TV: the picked languages are always listed at the top (change them from the Menu key)
-                        if (!(AppUi.phoneNav || !isTv) && !langs.isNullOrEmpty()) Label("Languages: " + langs.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 1)
                         // A fixed-height strip: the loading note comes and goes without moving the rows below it
                         if (!langs.isNullOrEmpty()) Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
                             if (lib.loading) Column {
