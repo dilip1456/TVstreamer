@@ -274,9 +274,11 @@ class Library(private val repo: Repo) {
     fun ensure(tab: String = "", langs: Set<String>? = null, @Suppress("UNUSED_PARAMETER") force: Boolean = false) {
         start()
         indexKick()
+        // Private mode: its categories may never have been fetched (the saved catalog came from normal mode), so they come first
+        val missing = repo.showAdult && wantedCats(langsAll()).any { !catNext.containsKey(it.id) }
         // Don't bulk-request if we already have content for this tab
-        if (all.isNotEmpty() && !force) return
-        if ((!langs.isNullOrEmpty() || repo.showAdult) && !isFresh()) job("first") { firstPages(langsAll()) }
+        if (all.isNotEmpty() && !force && !missing) return
+        if ((!langs.isNullOrEmpty() || repo.showAdult) && (!isFresh() || missing)) job("first") { firstPages(langsAll()) }
     }
 
     /** Shows the saved copy at once; the portal is contacted only when the cache is missing or stale. */
