@@ -69,6 +69,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     val tabNow = if (tab == "All" || langTabs.any { it.first == tab }) tab else "All"
     val chans = remember(base, tabNow, chInfo) { if (tabNow == "All" || langTabs.isEmpty()) base else base.filter { langOf(it) == tabNow } }
     var railHasFocus by remember { mutableStateOf(false) }
+    var railFocusId by remember { mutableStateOf("") }
     val navFr = remember { FocusRequester() }
     var sound by remember { mutableStateOf(repo.store.previewSound) }
     fun toggleSound() { sound = !sound; repo.store.previewSound = sound }
@@ -215,21 +216,20 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     }
     fun selectorOk(ch: Item) {
         val now = System.currentTimeMillis()
-        if (lastOk.second == ch.key && now - lastOk.first < 350) { pendingPlay?.cancel(); lastOk = 0L to ""; toggleHere(ch) }
-        else { lastOk = now to ch.key; pendingPlay?.cancel(); pendingPlay = scope.launch { delay(350); playAt(ch) } }
+        if (lastOk.second == ch.key && now - lastOk.first < 280) { pendingPlay?.cancel(); lastOk = 0L to ""; toggleHere(ch) }
+        else { lastOk = now to ch.key; pendingPlay?.cancel(); pendingPlay = scope.launch { delay(280); playAt(ch) } }
     }
 
     // Back from the list opens the categories; from there Back behaves as on the other tabs (top bar, then exit)
 
     // No width animation: re-measuring the category list on every frame is what made the rail feel slow
-    val railW = if (railHasFocus) 230.dp else 56.dp
+    val railW = if (railHasFocus) 190.dp else 52.dp
 
     val body: @Composable ColumnScope.() -> Unit = {
-                if (!compact) Label(entry?.title ?: "Live TV", Ts.TITLE, Pal.Text)
-                Label(if (entry == null) "" else if (compact) "${entry.title}  ·  ${entry.count} channels" else "${entry.count} channels", Ts.SECONDARY, Pal.Dim)
-                if (!compact) repo.liveLangs?.takeIf { it.isNotEmpty() }?.let { Label("Languages: " + it.sorted().joinToString(", "), Ts.SECONDARY, Pal.Dim, maxLines = 2) }
+                Label(if (entry == null) "Live TV" else "${entry.title}  ·  ${entry.count} channels", Ts.HEAD, Pal.Text, maxLines = 1)
+                
                 if (langTabs.size > 1) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Row(Modifier.fillMaxWidth().helpAnchor("langtabs").horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         (listOf("All" to base.size) + langTabs).forEach { (n, c) ->
                             val on = n == tabNow
@@ -240,7 +240,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                         if (!compact) Label("Rewind / Fast forward", Ts.CAPTION, Pal.Dim)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 if (entry == null) {
                     Label(if (repo.status.isNotBlank()) repo.status else "Loading channels…", Ts.ROW, Pal.Dim)
                 } else {
@@ -254,6 +254,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                                 tab = names[n]; return@onPreviewKeyEvent true
                             }
                             if (e.key == Key.DirectionLeft) { runCatching { railSelFr.requestFocus() }; return@onPreviewKeyEvent true }
+                            if (e.key == Key.DirectionUp && focused?.key == chans.firstOrNull()?.key) { runCatching { navFr.requestFocus() }; return@onPreviewKeyEvent true }
                             val code = e.nativeKeyEvent.keyCode
                             val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
                             if (d >= 0 && jump.length < 4) { jump += d; true } else false
@@ -284,11 +285,11 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
             }
             body()
         } else Row(Modifier.fillMaxSize().padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, end = Layout.TV_SIDE, bottom = 16.dp)) {
-            Box(Modifier.width(56.dp))   // the rail floats over the list when it opens, nothing shifts
+            Box(Modifier.width(52.dp))   // the rail floats over the list when it opens, nothing shifts
             Column(Modifier.weight(1f).padding(end = 18.dp)) { body() }
             Box(Modifier.helpAnchor("preview")) { PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true, sound) }
         }
-        if (!compact) Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, Modifier.align(Alignment.TopStart).helpAnchor("rail")
+        if (!compact) Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, { railFocusId = it }, Modifier.align(Alignment.TopStart).helpAnchor("rail")
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
             .onFocusChanged { railHasFocus = it.hasFocus }
             .onPreviewKeyEvent { e ->
@@ -306,6 +307,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { SideMenu.open(); true }
                 // Right goes back to the channel you were on, not the row beside the category
                 else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight && chans.isNotEmpty()) { scope.launch { focusTarget() }; true }
+                else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && book.entries.firstOrNull()?.let { railFocusId == it.id } == true) { runCatching { navFr.requestFocus() }; true }
+                else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && book.entries.lastOrNull()?.let { railFocusId == it.id } == true) true
                 else false
             }) { e -> pick(e) }
     }
@@ -367,7 +370,7 @@ private fun catIcon(e: LiveBook.Entry): androidx.compose.ui.graphics.vector.Imag
 }
 
 @Composable
-private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, reqs: MutableMap<String, FocusRequester>, moving: String?, onMenu: (LiveBook.Entry) -> Unit, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
+private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, reqs: MutableMap<String, FocusRequester>, moving: String?, onMenu: (LiveBook.Entry) -> Unit, onRailFocus: (String) -> Unit, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
     Column(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(Radii.panel))
         .background(if (open) Pal.Surface.copy(alpha = 0.97f) else Pal.Surface.copy(alpha = 0.55f)).padding(vertical = 4.dp)) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -377,14 +380,14 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).clip(RoundedCornerShape(Radii.row))
                     .focusRequester(reqs.getOrPut(e.id) { FocusRequester() })
                     .then(if (on) Modifier.focusRequester(selFr) else Modifier)
-                    .onFocusChanged { f = it.isFocused }
+                    .onFocusChanged { f = it.isFocused; if (it.isFocused) onRailFocus(e.id) }
                     .onKeyEvent { k -> if (k.type == KeyEventType.KeyUp && k.key == Key.Menu) { onMenu(e); true } else false }
                     .background(if (moving == e.id) Pal.Accent else if (f) Pal.FocusBg else if (on) Pal.Soft else androidx.compose.ui.graphics.Color.Transparent)
                     .combinedClickable(onClick = { if (moving == null) onPick(e) }, onLongClick = { if (moving == null) onMenu(e) })
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.Icon(catIcon(e), e.title, tint = if (f || moving == e.id) Pal.OnFocusPill else Pal.PrimaryText, modifier = Modifier.size(15.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(20.dp).clip(RoundedCornerShape(7.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(catIcon(e), e.title, tint = if (f || moving == e.id) Pal.OnFocusPill else Pal.PrimaryText, modifier = Modifier.size(14.dp))
                     }
                     if (open) {
                         Label((if (moving == e.id) "↕ " else "") + e.title + (if (e.off) "  (hidden)" else ""), Ts.SECONDARY,
