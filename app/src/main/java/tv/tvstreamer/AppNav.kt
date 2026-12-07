@@ -126,9 +126,6 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
             } }, onMove = { n ->
                 ix = n
                 runCatching { frs.getOrNull(n)?.requestFocus() }
-                // Moving onto Home / Movies / TV Shows / Live TV opens it right away, no OK needed
-                val t = tabs.getOrNull(n)
-                if (t != null && t.key != "search" && t.key != current) { BarSwitch.pending = true; t.onClick() }
             }, onDown = onDown)
             .onFocusChanged { if (!it.hasFocus) ix = -1 }
             .focusRestorer(),
