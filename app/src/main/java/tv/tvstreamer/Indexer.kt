@@ -89,9 +89,9 @@ class CatalogIndexer(
 
     companion object {
         /** Index pages per local day (about 14-50 titles each), across app sessions. */
-        const val DAY_PAGES = 400
+        const val DAY_PAGES = 1500
         /** Extra pause between index pages, on top of the limiter's gap (ms). */
-        const val GAP_MIN = 1_500L
-        const val GAP_MAX = 3_500L
+        const val GAP_MIN = 800L
+        const val GAP_MAX = 1_800L
     }
 }

@@ -354,10 +354,12 @@ class Library(private val repo: Repo) {
 
     private val indexBumps = BumpThrottle(INDEX_BUMP_MS)
 
-    private fun indexMayRun(): Boolean = IndexGate.canRun(stopped, repo.playing, repo.api.limiter.paused,
+    private fun indexMayRun(): Boolean = IndexGate.canRun(stopped, false /* keeps loading while a video plays, just slower */, repo.api.limiter.paused,
         repo.live.hasSaved(), repo.liveFetching, repo.liveOpen)
 
-    private fun indexWanted(): List<String> = wantedCats(langsAll()).map { it.id }
+    // The picked languages and categories first, then every other category: the saved catalog grows toward the whole portal
+    private fun indexWanted(): List<String> =
+        (wantedCats(langsAll()) + repo.vodCats.filter { repo.listOk(it.locked) }).map { it.id }.distinct()
 
     /** Wanted categories fully indexed / all wanted categories (selected languages and categories). */
     fun indexProgress(): Pair<Int, Int> = indexer.progress(indexWanted())
@@ -416,7 +418,7 @@ class Library(private val repo: Repo) {
                     // 1.72: Live TV first: no index pages until the channel list is saved, while it is fetched, while
                     // Live TV is on screen or a video plays
                     canRun = ::indexMayRun,
-                    fetch = { c, p -> work.withLock { if (stopped || repo.playing) null else page(c, p) } },
+                    fetch = { c, p -> work.withLock { if (stopped) null else page(c, p) } },
                     save = { _, items ->
                         work.withLock {
                             val (next, add) = CatalogDisk.merge(all, items, front = false)
@@ -430,7 +432,7 @@ class Library(private val repo: Repo) {
                         repo.store.saveSort("index_day", indexer.encodeDay())
                         if (++indexPages % 10 == 0) work.tryLock().let { ok -> if (ok) try { writeMeta() } finally { work.unlock() } }
                     },
-                    gap = { delay(CatalogIndexer.GAP_MIN + kotlin.random.Random.nextLong(CatalogIndexer.GAP_MAX - CatalogIndexer.GAP_MIN)) }
+                    gap = { delay(CatalogIndexer.GAP_MIN + kotlin.random.Random.nextLong(CatalogIndexer.GAP_MAX - CatalogIndexer.GAP_MIN) + (if (repo.playing) 1_500L else 0L)) }
                 )
             } catch (e: CancellationException) { CatalogIndexer.Stop.PAUSED
             } finally { indexing = false; if (indexBumps.flush()) version++ }

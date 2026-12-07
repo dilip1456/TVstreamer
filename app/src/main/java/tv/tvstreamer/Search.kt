@@ -280,7 +280,8 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         // A person lookup (TMDB with the user's key, else Cinemeta; no portal requests) for names, or when little matched
         val askPerson = few || SearchIndex.query(q).words.size >= 2
         val person = if (!askPerson) null else withContext(Dispatchers.IO) { runCatching { People.lookup(q) }.getOrNull() }
-        if (few || person != null) result = withContext(Dispatchers.IO) { searchAll(repo, q, st.scope, portal = few, person = person) }
+        // Saved titles show at once; the portal is always asked too, so a title not saved yet still turns up (and gets saved)
+        result = withContext(Dispatchers.IO) { searchAll(repo, q, st.scope, portal = true, person = person) }
         more = false
         if (few) repo.lib.searchSweep()
     }
