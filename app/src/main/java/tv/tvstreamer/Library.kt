@@ -146,7 +146,7 @@ class Library(private val repo: Repo) {
     fun status(): CatalogStatus {
         readTotals()
         val (m, s) = kindCounts()
-        val cats = repo.vodCats
+        val cats = repo.vodCats.filter { "vod:${it.id}" !in repo.hidden }   // hidden categories are not counted
         fun sum(tab: String) = cats.filter { catForTab(it, tab) }.sumOf { catTotal[it.id] ?: 0 }
         return CatalogStatus(m, s, sum("movies"), sum("series"), cats.count { catTotal.containsKey(it.id) }, cats.size)
     }
@@ -161,7 +161,7 @@ class Library(private val repo: Repo) {
         if (counting.isNotEmpty()) return "Already counting"
         if (stopped) return "Loading is stopped. Resume it first"
         readTotals()
-        val todo = repo.vodCats.filter { !catTotal.containsKey(it.id) }
+        val todo = repo.vodCats.filter { "vod:${it.id}" !in repo.hidden && !catTotal.containsKey(it.id) }
         if (todo.isEmpty()) return "Every category is counted"
         scope.launch {
             var n = 0
@@ -359,7 +359,7 @@ class Library(private val repo: Repo) {
 
     // The picked languages and categories first, then every other category: the saved catalog grows toward the whole portal
     private fun indexWanted(): List<String> =
-        (wantedCats(langsAll()) + repo.vodCats.filter { repo.listOk(it.locked) }).map { it.id }.distinct()
+        (wantedCats(langsAll()) + repo.vodCats.filter { repo.listOk(it.locked) && "vod:${it.id}" !in repo.hidden }).map { it.id }.distinct()
 
     /** Wanted categories fully indexed / all wanted categories (selected languages and categories). */
     fun indexProgress(): Pair<Int, Int> = indexer.progress(indexWanted())
