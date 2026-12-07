@@ -73,6 +73,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     var railHasFocus by remember { mutableStateOf(false) }
     var railFocusId by remember { mutableStateOf("") }
     var details by remember { mutableStateOf<Item?>(null) }
+    val selPillFr = remember { FocusRequester() }
     val navFr = remember { FocusRequester() }
     var sound by remember { mutableStateOf(repo.store.previewSound) }
     fun toggleSound() { sound = !sound; repo.store.previewSound = sound }
@@ -231,6 +232,24 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 
     val body: @Composable ColumnScope.() -> Unit = {
                 Label(if (entry == null) "Live TV" else "${entry.title}  ·  ${entry.count} channels", Ts.HEAD, Pal.Text, maxLines = 1)
+                // Channel selector switch, always here. The view choice shows only while the mode is on.
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth().helpAnchor("selector").horizontalScroll(rememberScrollState())
+                    .onPreviewKeyEvent { e ->
+                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (e.key) {
+                            Key.DirectionUp -> { runCatching { navFr.requestFocus() }; true }
+                            Key.DirectionDown -> { if (chans.isNotEmpty()) scope.launch { focusTarget() }; true }
+                            else -> false
+                        }
+                    }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SelPill((if (repo.selectorMode) "Channel selector: On" else "Channel selector: Off"), repo.selectorMode, Modifier.focusRequester(selPillFr)) {
+                        if (repo.selectorMode) repo.setSelector(false) else { repo.selectorView = "all"; repo.selectorMode = true }
+                    }
+                    if (repo.selectorMode) listOf("active" to "Only active", "hidden" to "Only hidden", "all" to "All").forEach { (k, t) ->
+                        SelPill(t, repo.selectorView == k, Modifier) { repo.selectorView = k }
+                    }
+                }
                 
                 if (langTabs.size > 1) {
                     Spacer(Modifier.height(4.dp))
@@ -252,7 +271,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                         .onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             if (e.key == Key.DirectionLeft) { runCatching { railSelFr.requestFocus() }; return@onPreviewKeyEvent true }
-                            if (e.key == Key.DirectionUp && focused?.key == chans.firstOrNull()?.key) { runCatching { navFr.requestFocus() }; return@onPreviewKeyEvent true }
+                            if (e.key == Key.DirectionUp && focused?.key == chans.firstOrNull()?.key) { runCatching { selPillFr.requestFocus() }; return@onPreviewKeyEvent true }
                             val code = e.nativeKeyEvent.keyCode
                             val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
                             if (d >= 0 && jump.length < 4) { jump += d; true } else false
@@ -355,8 +374,6 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     } }
     if (repo.selectorMode) {
         Box(Modifier.fillMaxSize()) {
-            Label("Channel selector mode", Ts.CAPTION, Pal.OnFocusPill,
-                Modifier.align(Alignment.TopEnd).padding(top = if (compact) 64.dp else 12.dp, end = 16.dp).clip(RoundedCornerShape(50)).background(Pal.Accent).padding(horizontal = 12.dp, vertical = 4.dp))
             Label(if (compact) "Tap: play    Double tap: show or hide    Hold: favourite" else "OK: play     Double OK: show or hide     Hold OK: favourite     Menu: options", Ts.CAPTION, Pal.Text,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).clip(RoundedCornerShape(50)).background(Pal.Surface.copy(alpha = 0.92f)).padding(horizontal = 14.dp, vertical = 5.dp))
         }
@@ -435,6 +452,16 @@ private fun ChannelDetails(repo: Repo, ch: Item, lang: String, type: String, cat
             Label("Back to close", Ts.CAPTION, Pal.Dim)
         }
     }
+}
+
+/** A small switch / choice pill (focusable with the remote, tap on touch). */
+@Composable
+private fun SelPill(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Label(text, Ts.CAPTION, if (f || on) Pal.OnFocusPill else Pal.Text2,
+        modifier.clip(RoundedCornerShape(50)).onFocusChanged { f = it.isFocused }
+            .background(if (f) Pal.FocusBg else if (on) Pal.Accent else Pal.Soft)
+            .clickable { onClick() }.padding(horizontal = 12.dp, vertical = 4.dp))
 }
 
 /** A calm, stable colour per name (category, language): soft hue, never harsh. */

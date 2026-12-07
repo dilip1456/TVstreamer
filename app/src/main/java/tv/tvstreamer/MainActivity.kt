@@ -512,6 +512,14 @@ fun App(repo: Repo) {
                 tick++
             }, Modifier.align(Alignment.BottomCenter))
             if (AppUi.accountMenu && cur !is Screen.Play) AccountMenu(repo.store, go) { AppUi.accountMenu = false }
+            repo.dueReminder?.let { r ->
+                val ch = repo.live.snap?.items?.firstOrNull { it.key == r.chKey }
+                ChoiceDialog("⏰ " + r.title, hint = "Starts at ${hhmm(r.start)} on ${r.chName}",
+                    opts = listOfNotNull(
+                        if (ch != null) "Switch to ${r.chName}" to { repo.dueReminder = null; play(listOf(ch), 0) } else null,
+                        "Not now" to { repo.dueReminder = null }),
+                    focusKey = "reminder-due", onClose = { repo.dueReminder = null })
+            }
             if (AppExit.open && cur !is Screen.Play) ExitConfirm()
             if (cur !is Screen.Play) SideMenuPanel(
                 current = when (cur) {

@@ -938,6 +938,8 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
 
     /** Reminders for upcoming programmes (on this device): a toast at the start time. */
     data class Reminder(val chKey: String, val chName: String, val title: String, val start: Long)
+    /** A reminder whose programme is about to start: the app asks whether to switch to the channel. */
+    var dueReminder by mutableStateOf<Reminder?>(null)
     val reminders = mutableStateListOf<Reminder>().apply {
         runCatching {
             val a = org.json.JSONArray(store.cacheRead("reminders.json") ?: "[]")
@@ -965,13 +967,11 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         ticker = bg.launch {
             while (reminders.isNotEmpty()) {
                 val now = System.currentTimeMillis()
-                val due = reminders.filter { it.start <= now + 15_000 }
+                val due = reminders.filter { it.start <= now + 60_000 }
                 if (due.isNotEmpty()) {
                     withContext(Dispatchers.Main) {
                         reminders.removeAll(due); saveReminders()
-                        due.filter { now - it.start < 30 * 60_000 }.forEach {
-                            android.widget.Toast.makeText(ctx, "⏰ Starting now on ${it.chName}: ${it.title}", android.widget.Toast.LENGTH_LONG).show()
-                        }
+                        due.filter { now - it.start < 30 * 60_000 }.lastOrNull()?.let { dueReminder = it }
                     }
                 }
                 kotlinx.coroutines.delay(15_000)
