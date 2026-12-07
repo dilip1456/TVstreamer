@@ -524,8 +524,11 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
             DownFocus.Target.FIRST_ROW -> listOf(firstRowFr)
             DownFocus.Target.PLACEHOLDER -> listOf(placeholderFr)
         }
-        fun tryAll() = order.any { runCatching { it.requestFocus() }.isSuccess }
+        // Counts only when the request really took (it may return false, or throw when the target is scrolled out)
+        fun tryAll() = order.any { r -> runCatching { r.requestFocus() }.map { (it as? Boolean) ?: true }.getOrDefault(false) }
         if (!tryAll()) scope.launch { runCatching { state.scrollToItem(0) }; delay(80); tryAll() }
+        // Down from the bar, back up and Down again: if focus is still on the bar a moment later, scroll to the top and ask again
+        else scope.launch { delay(180); if (topBarFocused) { runCatching { state.scrollToItem(0) }; delay(80); tryAll() } }
     }
     // Nothing on the page holds focus (a context menu changed the list, or the focused card went away): take it back,
     // so the arrow keys never end up dead. Waits while a menu, search or the profile menu is open.
