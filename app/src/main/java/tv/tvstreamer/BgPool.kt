@@ -25,5 +25,6 @@ fun rememberLoadStatus(repo: Repo): String {
     val busy = lib.loading || repo.liveFetching || lib.counting.isNotEmpty()
     val st = remember(lib.size, lib.totalsVer, lib.version) { lib.status() }
     fun part(name: String, have: Int, all: Int) = "$name %,d".format(have) + if (all > have) " / %,d".format(all) else ""
-    return (if (busy) "⟳ " else "") + part("Movies", kinds.first, st.moviesTotal) + "  ·  " + part("Shows", kinds.second, st.seriesTotal) + "  ·  Channels %,d".format(repo.channels.size)
+    // Three short lines (the TV top bar stacks them in its own height); the phone header joins them with dots
+    return (if (busy) "⟳ " else "") + part("Movies", kinds.first, st.moviesTotal) + "\n" + part("Shows", kinds.second, st.seriesTotal) + "\nChannels %,d".format(repo.channels.size)
 }

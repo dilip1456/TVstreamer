@@ -714,7 +714,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BlueyMark(size = Layout.LOGO_PHONE)
-                Text(loadStatus, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                Text(loadStatus.replace("\n", "  ·  "), color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                 AvatarButton { AppUi.accountMenu = true }
             }
         } else {

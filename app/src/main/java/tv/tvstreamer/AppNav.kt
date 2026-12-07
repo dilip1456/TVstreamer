@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
 
 /** Bluey mark only (no wordmark): the top bar on Home / Movies / Series / Live TV. Not focusable. */
@@ -119,27 +120,33 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
             .focusRestorer(),
         contentAlignment = Alignment.Center
     ) {
-        BlueyMark(Modifier.align(Alignment.CenterStart), size = 22.dp)
-        Row(Modifier.helpAnchor("tabs"), horizontalArrangement = Arrangement.spacedBy(Layout.XS), verticalAlignment = Alignment.CenterVertically) {
-            tabs.forEachIndexed { i, t ->
-                NavTab(t.label, t.onClick,
-                    Modifier.focusRequester(frs[i]).onFocusChanged { if (it.isFocused) ix = i }.then(tabModifier(t.key)),
-                    selected = t.key == current, icon = t.icon)
+        // One row: logo, tabs, then the right cluster. The spacers keep the tabs clear of the language chips and the counts.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BlueyMark(size = 22.dp)
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.helpAnchor("tabs"), horizontalArrangement = Arrangement.spacedBy(Layout.XS), verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEachIndexed { i, t ->
+                    NavTab(t.label, t.onClick,
+                        Modifier.focusRequester(frs[i]).onFocusChanged { if (it.isFocused) ix = i }.then(tabModifier(t.key)),
+                        selected = t.key == current, icon = t.icon)
+                }
             }
-        }
-        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The picked languages as small chips (EN, HI ...)
-            chips.take(6).forEach { c ->
-                Text(c, color = Pal.Text2, fontSize = Ts.CAPTION.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // The picked languages as one small chip (EN HI ...)
+                if (chips.isNotEmpty()) Text(chips.take(6).joinToString(" "), color = Pal.Text2, fontSize = Ts.CAPTION.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Pal.Soft).padding(horizontal = 8.dp, vertical = 2.dp))
-            }
-            if (pill.isNotEmpty()) {
-                Text(pill, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1,
-                    modifier = Modifier.widthIn(max = 220.dp))
-            }
-            Box(Modifier.helpAnchor("profile").focusRequester(frs[tabs.size]).onFocusChanged { if (it.hasFocus) ix = tabs.size }) {
-                AvatarButton(onProfile)
+                // Loaded counts: three tiny lines that fit inside the bar's own height
+                if (pill.isNotEmpty()) {
+                    Column(Modifier.widthIn(max = 120.dp), horizontalAlignment = Alignment.End) {
+                        pill.lines().take(3).forEach { l ->
+                            Text(l, color = Pal.Dim, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Clip)
+                        }
+                    }
+                }
+                Box(Modifier.helpAnchor("profile").focusRequester(frs[tabs.size]).onFocusChanged { if (it.hasFocus) ix = tabs.size }) {
+                    AvatarButton(onProfile)
+                }
             }
         }
     }
