@@ -56,7 +56,7 @@ data class Group(val key: String, val items: List<Item>) {
 class Library(private val repo: Repo) {
     companion object {
         const val MORE_PAGES = 3             // each "load more"
-        const val INDEX_BUMP_MS = 60_000L    // 1.72: while indexing, screens re-read the catalog at most once a minute
+        const val INDEX_BUMP_MS = 180_000L    // 1.72: while indexing, screens re-read the catalog at most once a minute
         const val FEW = 40                   // fewer cards than this for the picked languages: fetch a little more
         const val FEW_BUDGET = 9             // ... at most this many extra pages per language choice, per session
         const val SWEEP_PAGES = 4            // 1.69: each search sweep (search opened / few results): this many older pages
@@ -411,7 +411,7 @@ class Library(private val repo: Repo) {
     fun indexKick() {
         if (stopped || repo.store.portal.isBlank() || indexJob?.isActive == true) return
         indexJob = scope.launch {
-            delay(4_000)   // let start-up and the first screen settle
+            delay(20_000)   // let start-up and the first screen settle (a TV box is slow while it draws the first screens)
             if (!diskLoaded || repo.vodCats.isEmpty() || langsAll().isEmpty()) return@launch
             indexing = true; indexState = ""
             val stop = try {
@@ -551,9 +551,10 @@ class Library(private val repo: Repo) {
     }
 
     private fun publish(items: List<Item>, added: List<Item>? = null, bump: Boolean = true) {
-        val l = items.distinctBy { it.key }
+        // Pages of an index run arrive already merged without duplicates: no full-catalog pass per page
+        val l = if (added != null) items else items.distinctBy { it.key }
         all = l
-        knownKeys.clear(); knownKeys.addAll(l.map { it.key })
+        if (added != null && knownKeys.isNotEmpty()) knownKeys.addAll(added.map { it.key }) else { knownKeys.clear(); knownKeys.addAll(l.map { it.key }) }
         val incremental = added != null && added.isNotEmpty() && indexes.byCat.isNotEmpty()
         runCatching {
             if (incremental) {
@@ -576,8 +577,8 @@ class Library(private val repo: Repo) {
             byCat = bc
             catMix = bc.mapValues { (_, v) -> v.asSequence().filter { it.parsed.lang.isNotEmpty() }.map { it.parsed.lang }.toSet() }
         }
-        poolMemo.clear(); cardMemo.clear()
-        if (bump) version++
+        // Screens only re-read (and drop their memos) when told: at most once per INDEX_BUMP_MS while indexing
+        if (bump) { poolMemo.clear(); cardMemo.clear(); version++ }
     }
 
     /** One page, gently: a random gap first, at most one calm retry; null = stop (busy, not answering, cap, stopped). */
