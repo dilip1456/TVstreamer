@@ -198,6 +198,16 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
     val byLang = pool.groupBy { lib.itemLang(it) }
     val order = byLang.keys.sortedWith(compareBy<String> { it == Tags.OTHER }.thenByDescending { byLang[it]?.size ?: 0 })
     val out = mutableListOf<Shelf>()
+    // Daily and hourly: what the portal added in the last hour and the last 24 hours (rows only when something is new)
+    run {
+        val nowMs = System.currentTimeMillis()
+        fun recent(id: String, title: String, since: Long) {
+            val g = lib.cards(pool.filter { it.addedMs >= since })
+            if (g.isNotEmpty()) out += Shelf("$id:$tab", title, lib.sort(g, Sorts.ADDED).take(ROW_LIMIT).map { it.best }, "vod", versions = g.associate { it.best.key to it.items.size })
+        }
+        recent("new-hour", "Added in the last hour", nowMs - 3_600_000L)
+        recent("new-day", "Added in the last 24 hours", nowMs - 86_400_000L)
+    }
     // Top row: what the portal added since the last visit, newest first, across the followed languages; no row when nothing is new
     run {
         val cut = repo.store.newCut(tab, System.currentTimeMillis())

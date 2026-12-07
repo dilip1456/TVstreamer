@@ -12,8 +12,8 @@ import java.io.File
  * Otherwise the saved list is used and the portal is not contacted.
  */
 object CatalogStale {
-    const val DEFAULT_HOURS = 6
-    val HOURS = listOf(3, 6, 12, 24)
+    const val DEFAULT_HOURS = 1
+    val HOURS = listOf(1, 3, 6, 12, 24)
     const val DAY_MS = 86_400_000L
 
     fun intervalMs(hours: Int): Long = hours.coerceIn(1, 168) * 3_600_000L

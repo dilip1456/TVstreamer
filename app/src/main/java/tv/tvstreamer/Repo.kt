@@ -728,7 +728,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
      * (one request at a time through the portal limiter), cached 10 min per query, nothing while the portal asked us
      * to slow down. Results are kept in the saved catalog, so the next search finds them offline.
      */
-    fun portalSearch(q: String, pages: Int = 3): List<Item> {
+    fun portalSearch(q: String, pages: Int = 10): List<Item> {
         val toks = q.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         val core = toks.filter { it !in STOP }
         if (core.isEmpty()) return emptyList()

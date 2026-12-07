@@ -124,7 +124,7 @@ fun localVod(repo: Repo, q: String): List<Item> {
             if (sc > 0) e.item to sc else null
         }
         .sortedByDescending { it.second }
-        .take(600).map { it.first }.toList()
+        .map { it.first }.toList()
 }
 
 /** Saved titles whose portal actors / director field names the query (every word). */
