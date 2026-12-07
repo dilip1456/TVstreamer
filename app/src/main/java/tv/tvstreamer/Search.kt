@@ -43,6 +43,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,7 +126,7 @@ fun localVod(repo: Repo, q: String): List<Item> {
             if (sc > 0) e.item to sc else null
         }
         .sortedByDescending { it.second }
-        .map { it.first }.toList()
+        .take(800).map { it.first }.toList()
 }
 
 /** Saved titles whose portal actors / director field names the query (every word). */
@@ -162,13 +164,13 @@ fun personTitle(name: String, groups: List<Group>, series: (Group) -> Boolean, d
  * becomes a "Movies with X" row. Movies vs series follows the per-item classification (Item.seriesLike);
  * loose "Show S01E02" entries are merged into one show card.
  */
-fun searchAll(repo: Repo, q: String, scope: Scope, portal: Boolean = false, person: People.Person? = null): SearchResult {
+fun searchAll(repo: Repo, q: String, scope: Scope, portal: Boolean = false, person: People.Person? = null, extra: List<Item> = emptyList()): SearchResult {
     val wantLive = scope == Scope.ALL || scope == Scope.LIVE
     val wantVod = scope != Scope.LIVE
     val live = if (wantLive) runCatching { repo.searchLive(q) }.getOrDefault(emptyList()) else emptyList()
     if (!wantVod) return SearchResult(live, emptyList(), emptyList())
     val lib = repo.lib
-    val fromPortal = if (portal) runCatching { repo.portalSearch(q) }.getOrDefault(emptyList()) else emptyList()
+    val fromPortal = if (portal) runCatching { repo.portalSearch(q) }.getOrDefault(emptyList()) else extra
     val local = localVod(repo, q)
     val all = (local + fromPortal).distinctBy { it.key }.filter { repo.searchable(it) }
     // Person row: titles in their credits that are saved, plus titles whose actors / director field names them
@@ -270,7 +272,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         val q = st.query.trim()
         more = false
         if (q.length < 2) { result = null; busy = false; return@LaunchedEffect }
-        delay(250)
+        delay(120)
         busy = true
         val local = withContext(Dispatchers.Default) { searchAll(repo, q, st.scope) }
         result = local; busy = false
@@ -279,9 +281,13 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         more = true
         // A person lookup (TMDB with the user's key, else Cinemeta; no portal requests) for names, or when little matched
         val askPerson = few || SearchIndex.query(q).words.size >= 2
-        val person = if (!askPerson) null else withContext(Dispatchers.IO) { runCatching { People.lookup(q) }.getOrNull() }
-        // Saved titles show at once; the portal is always asked too, so a title not saved yet still turns up (and gets saved)
-        result = withContext(Dispatchers.IO) { searchAll(repo, q, st.scope, portal = true, person = person) }
+        // The person lookup and the portal search run side by side; portal page 1 shows as soon as it arrives
+        val personD = async(Dispatchers.IO) { if (!askPerson) null else runCatching { People.lookup(q) }.getOrNull() }
+        withContext(Dispatchers.IO) {
+            runCatching { repo.portalSearch(q, onPage = { _, acc -> if (this@LaunchedEffect.isActive) result = searchAll(repo, q, st.scope, extra = acc) }) }
+        }
+        // Then everything: saved titles, every portal page (saved too, so a title not saved yet turns up next time) and the person row
+        result = withContext(Dispatchers.IO) { searchAll(repo, q, st.scope, portal = true, person = personD.await()) }
         more = false
         if (few) repo.lib.searchSweep()
     }
