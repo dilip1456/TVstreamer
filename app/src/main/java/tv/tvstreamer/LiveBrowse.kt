@@ -33,6 +33,8 @@ import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.focusable
 
 /**
  * Live TV for TV screens (2.0): a slim category rail that collapses once a category is picked, a lean channel list of
@@ -70,6 +72,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
     val chans = remember(base, tabNow, chInfo) { if (tabNow == "All" || langTabs.isEmpty()) base else base.filter { langOf(it) == tabNow } }
     var railHasFocus by remember { mutableStateOf(false) }
     var railFocusId by remember { mutableStateOf("") }
+    var details by remember { mutableStateOf<Item?>(null) }
     val navFr = remember { FocusRequester() }
     var sound by remember { mutableStateOf(repo.store.previewSound) }
     fun toggleSound() { sound = !sound; repo.store.previewSound = sound }
@@ -234,8 +237,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                         (listOf("All" to base.size) + langTabs).forEach { (n, c) ->
                             val on = n == tabNow
                             Label("$n  $c", Ts.CAPTION, if (on) Pal.OnFocusPill else Pal.Dim,
-                                Modifier.clip(RoundedCornerShape(50)).background(if (on) Pal.Accent else Pal.Soft).clickable { tab = n }
-                                    .padding(horizontal = if (compact) 12.dp else 10.dp, vertical = if (compact) 6.dp else 3.dp))
+                                Modifier.clip(RoundedCornerShape(50)).background(if (on) Pal.Accent else tint(n).copy(alpha = 0.16f)).clickable { tab = n }
+                                    .padding(horizontal = if (compact) 12.dp else 12.dp, vertical = if (compact) 6.dp else 4.dp))
                         }
                         if (!compact) Label("Rewind / Fast forward", Ts.CAPTION, Pal.Dim)
                     }
@@ -247,12 +250,6 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                     LazyColumn(Modifier.fillMaxSize().helpAnchor("list").onFocusChanged { listHasFocus = it.hasFocus }
                         .onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            val fwd = e.key == Key.MediaFastForward || e.key == Key.MediaNext
-                            if (langTabs.size > 1 && (fwd || e.key == Key.MediaRewind || e.key == Key.MediaPrevious)) {
-                                val names = listOf("All") + langTabs.map { it.first }
-                                val n = Math.floorMod(names.indexOf(tabNow) + (if (fwd) 1 else -1), names.size)
-                                tab = names[n]; return@onPreviewKeyEvent true
-                            }
                             if (e.key == Key.DirectionLeft) { runCatching { railSelFr.requestFocus() }; return@onPreviewKeyEvent true }
                             if (e.key == Key.DirectionUp && focused?.key == chans.firstOrNull()?.key) { runCatching { navFr.requestFocus() }; return@onPreviewKeyEvent true }
                             val code = e.nativeKeyEvent.keyCode
@@ -270,7 +267,13 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 }
                 }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        val fwd = e.key == Key.MediaFastForward || e.key == Key.MediaNext
+        if (e.type == KeyEventType.KeyDown && menu == null && catMenu == null && langTabs.size > 1 && (fwd || e.key == Key.MediaRewind || e.key == Key.MediaPrevious)) {
+            val names = listOf("All") + langTabs.map { it.first }
+            tab = names[Math.floorMod(names.indexOf(tabNow) + (if (fwd) 1 else -1), names.size)]; true
+        } else false
+    }) {
         TopNavBar("live", topTabs(go, onSearch), if (compact) null else ({ SideMenu.open() }), { AppUi.accountMenu = true },
             Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(4f).onFocusChanged { top = it.hasFocus },
             chips = repo.liveLangs.orEmpty().sorted().map { langChip(it) }, pill = loadStatus,
@@ -332,18 +335,23 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 mark("hidden", "Only inactive") to { repo.selectorView = "hidden"; menu = null },
                 mark("all", "Show all") to { repo.selectorView = "all"; menu = null },
                 (if (sound) "Mute mini player" else "Unmute mini player") to { toggleSound(); menu = null },
+                "Channel details" to { menu = null; details = ch },
                 "Catalog Selector" to { menu = null; go(Screen.Categories) },
                 "Exit channel selector mode" to { repo.setSelector(false); menu = null }),
                 focusKey = "selector-menu", onClose = { menu = null })
         } else {
             val fav = repo.isFav(ch)
             ChoiceDialog(ch.name, hint = if (compact) "Tap: play\nDouble tap: hide channel\nHold: add or remove favourite" else "OK: play\nDouble OK: hide channel\nHold OK: add or remove favourite\nRewind, Fast forward: language tab\nLeft: categories", opts = listOf("Channel selector mode" to { menu = null; repo.selectorView = "all"; repo.selectorMode = true },
+                "Channel details" to { menu = null; details = ch },
                 (if (fav) "Remove from favourites" else "Add to favourites") to { repo.toggleFav(ch); menu = null },
                 "Hide channel" to { menu = null; toggleHere(ch) },
                 (if (sound) "Mute mini player" else "Unmute mini player") to { toggleSound(); menu = null },
                 "Catalog Selector" to { menu = null; go(Screen.Categories) }), onClose = { menu = null })
         }
     }
+    details?.let { ch -> ChannelDetails(repo, ch, langOf(ch), chInfo[ch.key]?.type.orEmpty(), entry?.title.orEmpty(), repo.isFav(ch), !repo.chOn(ch)) {
+        details = null; scope.launch { delay(60); focusTarget() }
+    } }
     if (repo.selectorMode) {
         Box(Modifier.fillMaxSize()) {
             Label("Channel selector mode", Ts.CAPTION, Pal.OnFocusPill,
@@ -369,6 +377,71 @@ private fun catIcon(e: LiveBook.Entry): androidx.compose.ui.graphics.vector.Imag
     else -> Ic.Channels
 }
 
+/** "Channel details": logo, number, category, language, status, then now, next and what follows. */
+@Composable
+private fun ChannelDetails(repo: Repo, ch: Item, lang: String, type: String, category: String, fav: Boolean, hidden: Boolean, onClose: () -> Unit) {
+    val fr = remember { FocusRequester() }
+    val minute = rememberMinute()
+    LaunchedEffect(Unit) { delay(60); runCatching { fr.requestFocus() } }
+    LaunchedEffect(ch.key) { if (ch.id.isNotBlank()) repo.epg.want(listOf(ch.id)) }
+    val progs = repo.epg.guide[ch.id]?.progs
+    val now = Epg.now(progs, minute)
+    val next = Epg.next(progs, minute)
+    val later = progs.orEmpty().filter { it.start > (next?.start ?: now?.stop ?: Long.MAX_VALUE) }.take(4)
+    PopupFrame(onClose) {
+        Column(Modifier.widthIn(min = 360.dp, max = 640.dp).glassSurface(RoundedCornerShape(Radii.panel))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint(category).copy(alpha = 0.14f), androidx.compose.ui.graphics.Color.Transparent)))
+            .padding(22.dp).focusRequester(fr).focusable().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(72.dp).clip(RoundedCornerShape(Radii.card)).background(Pal.Card), contentAlignment = Alignment.Center) {
+                    if (ch.img.isNotEmpty()) Poster(ch.img, ch.name, Modifier.fillMaxSize().padding(10.dp), ContentScale.Fit, initialsSize = 22)
+                    else Label(ChannelTitle.initials(ch.name), Ts.TITLE, Pal.PrimaryText)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Label(ChannelTitle.pretty(ch.name, false), Ts.TITLE, Pal.Text, maxLines = 2)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOfNotNull(
+                            if (ch.num > 0) "CH ${ch.num}" else null,
+                            category.takeIf { it.isNotBlank() },
+                            lang.takeIf { it != "Other" },
+                            type.takeIf { it.isNotBlank() && !it.equals(category, true) },
+                            if (fav) "★ Favourite" else null,
+                            if (hidden) "Hidden" else null
+                        ).forEach { t ->
+                            Label(t, Ts.CAPTION, Pal.Text2, Modifier.clip(RoundedCornerShape(50)).background(tint(t).copy(alpha = 0.22f)).padding(horizontal = 9.dp, vertical = 3.dp))
+                        }
+                    }
+                }
+            }
+            if (now != null) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.card)).background(Pal.Accent.copy(alpha = 0.14f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Label("NOW  ·  ${hhmm(now.start)} to ${hhmm(now.stop)}", Ts.CAPTION, Pal.PrimaryText)
+                    Label(now.title.ifBlank { "No title" }, Ts.HEAD, Pal.Text, maxLines = 2)
+                    ProgressLine(now.progress(minute), Modifier.fillMaxWidth())
+                    if (now.desc.isNotBlank()) Label(now.desc, Ts.SECONDARY, Pal.Dim, maxLines = 5)
+                }
+            } else Label("No guide information for this channel yet", Ts.SECONDARY, Pal.Dim)
+            if (next != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.card)).background(Pal.Soft).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Label("NEXT  ·  ${hhmm(next.start)} to ${hhmm(next.stop)}", Ts.CAPTION, Pal.Dim)
+                Label(next.title.ifBlank { "No title" }, Ts.ROW, Pal.Text, maxLines = 2)
+                if (next.desc.isNotBlank()) Label(next.desc, Ts.SECONDARY, Pal.Dim, maxLines = 3)
+            }
+            if (later.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Label("LATER", Ts.CAPTION, Pal.Dim)
+                later.forEach { Label("${hhmm(it.start)}   ${it.title}", Ts.SECONDARY, Pal.Text2) }
+            }
+            Label("Back to close", Ts.CAPTION, Pal.Dim)
+        }
+    }
+}
+
+/** A calm, stable colour per name (category, language): soft hue, never harsh. */
+fun tint(name: String): androidx.compose.ui.graphics.Color {
+    val h = (Math.floorMod(name.lowercase().hashCode(), 360)).toFloat()
+    return androidx.compose.ui.graphics.Color.hsv(h, 0.42f, 0.95f)
+}
+
 @Composable
 private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui.unit.Dp, open: Boolean, selFr: FocusRequester, reqs: MutableMap<String, FocusRequester>, moving: String?, onMenu: (LiveBook.Entry) -> Unit, onRailFocus: (String) -> Unit, modifier: Modifier, onPick: (LiveBook.Entry) -> Unit) {
     Column(modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(Radii.panel))
@@ -386,8 +459,8 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                     .combinedClickable(onClick = { if (moving == null) onPick(e) }, onLongClick = { if (moving == null) onMenu(e) })
                     .padding(horizontal = 7.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(Modifier.size(20.dp).clip(RoundedCornerShape(7.dp)).background(Pal.Card), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.Icon(catIcon(e), e.title, tint = if (f || moving == e.id) Pal.OnFocusPill else Pal.PrimaryText, modifier = Modifier.size(14.dp))
+                    Box(Modifier.size(20.dp).clip(RoundedCornerShape(7.dp)).background(tint(e.title).copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(catIcon(e), e.title, tint = if (f || moving == e.id) Pal.OnFocusPill else tint(e.title), modifier = Modifier.size(14.dp))
                     }
                     if (open) {
                         Label((if (moving == e.id) "↕ " else "") + e.title + (if (e.off) "  (hidden)" else ""), Ts.SECONDARY,
@@ -416,11 +489,11 @@ private fun BrowseRow(ch: Item, compact: Boolean, playing: Boolean, selector: Bo
             }
             true
         }
-        .background(if (f) Pal.FocusBg else if (playing) Pal.Soft else Pal.Surface.copy(alpha = 0.55f))
+        .background(if (f) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.FocusBg, Pal.Accent.copy(alpha = 0.55f))) else if (playing) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.Accent.copy(alpha = 0.22f), Pal.Surface.copy(alpha = 0.4f))) else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.Surface.copy(alpha = 0.7f), Pal.Surface.copy(alpha = 0.4f))))
         .combinedClickable(onClick = onOk, onLongClick = onHold).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.widthIn(min = 30.dp), contentAlignment = Alignment.CenterEnd) {
-            if (ch.num > 0) Label("${ch.num}", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.Dim)
+            if (ch.num > 0) Label("${ch.num}", Ts.CAPTION, if (f) Pal.OnFocusPill else tint(ch.cat).copy(alpha = 0.9f))
         }
         Label(name, if (compact) Ts.ROW else Ts.SECONDARY, if (f) Pal.OnFocusPill else if (off) Pal.Dim.copy(alpha = 0.55f) else Pal.Text, Modifier.weight(1f))
         if (fav) Label("★", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.PrimaryText)
@@ -450,7 +523,7 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean, sou
     // Selector mode: the channel plays in a mini player once the cursor rests on it
     var rest by remember { mutableStateOf<Item?>(null) }
     LaunchedEffect(ch?.key, video) { rest = null; if (video) { delay(250); rest = ch } }
-    Column(Modifier.width(340.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.panel)).background(Pal.Surface.copy(alpha = 0.55f)).padding(18.dp),
+    Column(Modifier.width(340.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.panel)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Pal.Accent.copy(alpha = 0.16f), Pal.Surface.copy(alpha = 0.6f), Pal.Surface.copy(alpha = 0.45f)))).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (jump.isNotEmpty()) Label("Go to channel $jump", Ts.ROW, Pal.PrimaryText)
         if (ch == null) return@Column
@@ -534,12 +607,9 @@ object LivePreviewHub {
     class Live(val exo: androidx.media3.exoplayer.ExoPlayer, val key: String, val url: String, val used: Int)
     @Volatile var current: Live? = null
     @Volatile var claimed: androidx.media3.exoplayer.ExoPlayer? = null
-    fun claim(key: String): Live? {
-        val c = current ?: return null
-        if (c.key != key || c.exo.playbackState != androidx.media3.common.Player.STATE_READY) return null
-        claimed = c.exo; current = null
-        return c
-    }
+    /** Not adopted any more: the full-screen player builds its own player (reusing the preview's one made the hand-over freeze). */
+    @Suppress("UNUSED_PARAMETER")
+    fun claim(key: String): Live? = null
     fun clear(exo: androidx.media3.exoplayer.ExoPlayer) {
         if (current?.exo === exo) current = null
         if (claimed === exo) claimed = null
