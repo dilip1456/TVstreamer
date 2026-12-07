@@ -63,6 +63,7 @@ class Library(private val repo: Repo) {
         const val SWEEP_BUDGET = 40          // ... at most this many pages per app session for search
         const val SWEEP_GAP = 2L * 60 * 1000 // ... and at most one sweep every 2 minutes
         const val SESSION_PAGES = 150        // hard cap of catalog pages per app session
+        const val FAST_PAGES = 1500          // the cap while the person asked to load more / count the catalog
         const val MAX_AGE = 6L * 3600 * 1000   // default; the user's setting wins (see refreshMs)
         const val FILE = "catalog.jsonl"       // v2 single-file format, still read on upgrade
         const val META = "catalog.meta.json"
@@ -151,7 +152,12 @@ class Library(private val repo: Repo) {
     }
 
     /** Page 1 of every category not counted yet, gently (same gaps and pause as all fetching): fills in the portal's totals. */
+    /** Set when the person asks to load more or count the catalog: shorter gaps and a higher cap. One request at a time and the portal pause still apply. */
+    @Volatile var fast = false
+    private fun gap(): Long = if (fast) 100L + kotlin.random.Random.nextLong(151) else pageGap()
+
     fun countCatalog(): String {
+        fast = true
         if (counting.isNotEmpty()) return "Already counting"
         if (stopped) return "Loading is stopped. Resume it first"
         readTotals()
@@ -163,7 +169,7 @@ class Library(private val repo: Repo) {
                 for (c in todo) {
                     if (stopped) break
                     while (repo.api.limiter.paused && !stopped) delay(1000)
-                    delay(pageGap())
+                    delay(gap())
                     counting = "Counting ${++n} of ${todo.size}"
                     try {
                         val pg = repo.api.vodPage(c.id, 1, allowBig = false)
@@ -573,9 +579,9 @@ class Library(private val repo: Repo) {
     /** One page, gently: a random gap first, at most one calm retry; null = stop (busy, not answering, cap, stopped). */
     private suspend fun page(cat: String, p: Int, refresh: Boolean = false): Stalker.VodPage? {
         if (stopped) return null
-        if (sessionPages >= SESSION_PAGES) { note = "Loaded enough for now ($SESSION_PAGES pages this session). More loads next time you open the app."; return null }
+        if (sessionPages >= (if (fast) FAST_PAGES else SESSION_PAGES)) { note = "Loaded enough for now ($sessionPages pages this session). More loads next time you open the app."; return null }
         if (repo.api.limiter.paused) { note = busyText(repo.api.limiter.pauseLeft()); return null }
-        delay(pageGap())
+        delay(gap())
         // 1.70: a channel / title being started goes first (its create_link is not queued behind catalog pages)
         var waited = 0
         while (repo.api.linkBusy.get() > 0 && waited < 30) { delay(500); waited++ }

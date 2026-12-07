@@ -232,9 +232,9 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
 
     val body: @Composable ColumnScope.() -> Unit = {
                 Label(if (entry == null) "Live TV" else "${entry.title}  ·  ${entry.count} channels", Ts.HEAD, Pal.Text, maxLines = 1)
-                // Channel selector switch, always here. The view choice shows only while the mode is on.
-                Spacer(Modifier.height(4.dp))
-                Row(Modifier.fillMaxWidth().helpAnchor("selector").horizontalScroll(rememberScrollState())
+                // Channel selector: the exit button and the view choice, only while the mode is on (entered from the menu)
+                if (repo.selectorMode) Spacer(Modifier.height(4.dp))
+                if (repo.selectorMode) Row(Modifier.fillMaxWidth().helpAnchor("selector").horizontalScroll(rememberScrollState())
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (e.key) {
@@ -243,10 +243,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                             else -> false
                         }
                     }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SelPill((if (repo.selectorMode) "Channel selector: On" else "Channel selector: Off"), repo.selectorMode, Modifier.focusRequester(selPillFr)) {
-                        if (repo.selectorMode) repo.setSelector(false) else { repo.selectorView = "all"; repo.selectorMode = true }
-                    }
-                    if (repo.selectorMode) listOf("active" to "Only active", "hidden" to "Only hidden", "all" to "All").forEach { (k, t) ->
+                    SelPill("Exit channel selector", false, Modifier.focusRequester(selPillFr)) { repo.setSelector(false) }
+                    listOf("active" to "Only active", "hidden" to "Only hidden", "all" to "All").forEach { (k, t) ->
                         SelPill(t, repo.selectorView == k, Modifier) { repo.selectorView = k }
                     }
                 }
@@ -271,7 +269,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                         .onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             if (e.key == Key.DirectionLeft) { runCatching { railSelFr.requestFocus() }; return@onPreviewKeyEvent true }
-                            if (e.key == Key.DirectionUp && focused?.key == chans.firstOrNull()?.key) { runCatching { selPillFr.requestFocus() }; return@onPreviewKeyEvent true }
+                            if (e.key == Key.DirectionUp && focused?.key == chans.firstOrNull()?.key) { runCatching { (if (repo.selectorMode) selPillFr else navFr).requestFocus() }; return@onPreviewKeyEvent true }
                             val code = e.nativeKeyEvent.keyCode
                             val d = when (code) { in 7..16 -> code - 7; in 144..153 -> code - 144; else -> -1 }
                             if (d >= 0 && jump.length < 4) { jump += d; true } else false
@@ -454,6 +452,12 @@ private fun ChannelDetails(repo: Repo, ch: Item, lang: String, type: String, cat
     }
 }
 
+/** Category names kept short so they never clip: no country / quality tags, at most 14 characters. */
+fun shortCat(t: String): String {
+    val c = t.replace(Regex("^[|\\[(][^|\\])]{1,6}[|\\])]\\s*"), "").replace(Regex("\\s+"), " ").trim().ifEmpty { t }
+    return if (c.length > 14) c.take(13).trimEnd() + "…" else c
+}
+
 /** A small switch / choice pill (focusable with the remote, tap on touch). */
 @Composable
 private fun SelPill(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -491,7 +495,7 @@ private fun Rail(book: LiveBook.Book, selId: String?, width: androidx.compose.ui
                         androidx.compose.material3.Icon(catIcon(e), e.title, tint = if (f || moving == e.id) Pal.OnFocusPill else tint(e.title), modifier = Modifier.size(14.dp))
                     }
                     if (open) {
-                        Label((if (moving == e.id) "↕ " else "") + e.title + (if (e.off) "  (hidden)" else ""), Ts.SECONDARY,
+                        Label((if (moving == e.id) "↕ " else "") + shortCat(e.title) + (if (e.off) " ·" else ""), Ts.SECONDARY,
                             if (moving == e.id || f) Pal.OnFocusPill else if (e.off) Pal.Dim.copy(alpha = 0.55f) else Pal.Text, Modifier.weight(1f))
                         Label("${e.count}", Ts.CAPTION, if (f) Pal.OnFocusPill else Pal.Dim)
                     }
@@ -541,7 +545,7 @@ private fun CatChip(e: LiveBook.Entry, on: Boolean, onClick: () -> Unit, onLong:
         .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         androidx.compose.material3.Icon(catIcon(e), e.title, tint = if (on) Pal.OnFocusPill else Pal.PrimaryText, modifier = Modifier.size(16.dp))
-        Label(e.title + (if (e.off) " (hidden)" else ""), Ts.SECONDARY, if (on) Pal.OnFocusPill else if (e.off) Pal.Dim else Pal.Text, maxLines = 1)
+        Label(shortCat(e.title) + (if (e.off) " ·" else ""), Ts.SECONDARY, if (on) Pal.OnFocusPill else if (e.off) Pal.Dim else Pal.Text, maxLines = 1)
     }
 }
 

@@ -241,7 +241,8 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     /** More titles for the picked languages while you watch or browse: no panel, the counts in the top bar keep growing. */
     fun loadMoreInBackground(): String {
         AppUi.loadMode = LoadProgress.Mode.BACKGROUND
-        if (lib.stopped) lib.resume() else lib.more("", null, 60)
+        lib.fast = true
+        if (lib.stopped) lib.resume() else lib.more("", null, 400)
         return "Loading more titles in the background"
     }
 
