@@ -147,7 +147,7 @@ class Library(private val repo: Repo) {
         val (m, s) = kindCounts()
         val cats = repo.vodCats
         fun sum(tab: String) = cats.filter { catForTab(it, tab) }.sumOf { catTotal[it.id] ?: 0 }
-        return CatalogStatus(m, s, sum("movies"), sum("series"), cats.count { it.id in catTotal }, cats.size)
+        return CatalogStatus(m, s, sum("movies"), sum("series"), cats.count { catTotal.containsKey(it.id) }, cats.size)
     }
 
     /** Page 1 of every category not counted yet, gently (same gaps and pause as all fetching): fills in the portal's totals. */
@@ -155,7 +155,7 @@ class Library(private val repo: Repo) {
         if (counting.isNotEmpty()) return "Already counting"
         if (stopped) return "Loading is stopped. Resume it first"
         readTotals()
-        val todo = repo.vodCats.filter { it.id !in catTotal }
+        val todo = repo.vodCats.filter { !catTotal.containsKey(it.id) }
         if (todo.isEmpty()) return "Every category is counted"
         scope.launch {
             var n = 0
