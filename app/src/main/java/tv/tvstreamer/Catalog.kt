@@ -414,7 +414,11 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     versions = g.associate { it.best.key to it.items.size }, pool = Screen.Pool(mode, "*", "", title, Sorts.ADDED, Screen.Home)))
             }
         }
-        cats.forEach { cat ->
+        // Picked languages: one merged catalog per language (English, English Latest, English Collection ... are one list),
+        // so the portal's own category rows are left out; a category stays reachable from a title's menu ("Open category")
+        val merged = tabbed && !langs.isNullOrEmpty() && !sensitive && langShelves.isNotEmpty()
+        if (merged) addAll(langShelves)
+        (if (merged) emptyList() else cats).forEach { cat ->
             val raw = lib.inCat(cat.id).takeIf { it.isNotEmpty() }?.take(ROW_LIMIT * 2)
             val items = raw?.filter { wantItem(it) }
             add(Shelf("vod:${cat.id}", GroupTitle.display(cat.title, if (mode == "series") "Series" else "Movies"), items ?: emptyList(), "vod", cat,

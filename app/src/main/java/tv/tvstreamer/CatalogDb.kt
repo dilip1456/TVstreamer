@@ -54,6 +54,15 @@ class CatalogDb(file: File) {
         return out
     }
 
+    /** Every title the portal added since [ms] (the last days), whatever the category: memory holds these too. */
+    fun since(ms: Long): List<Item> {
+        val out = ArrayList<Item>()
+        db.rawQuery("SELECT j FROM items WHERE added >= ? ORDER BY added DESC", arrayOf(ms.toString())).use { c ->
+            while (c.moveToNext()) runCatching { out += Item.from(org.json.JSONObject(c.getString(0))) }
+        }
+        return out
+    }
+
     /** One category's next [limit] titles after the first [offset] (same newest-first order as [load]). */
     fun page(cat: String, offset: Int, limit: Int): List<Item> {
         val out = ArrayList<Item>()

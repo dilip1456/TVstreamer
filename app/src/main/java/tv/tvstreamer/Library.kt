@@ -66,6 +66,10 @@ class Library(private val repo: Repo) {
         const val WINDOW = 120               // newest titles per category held in memory (the rest stays in the database)
         const val FIRST_CATS = 12            // categories whose latest page loads on open
         const val FIRST_PARALLEL = 3
+        const val WEEK_MS = 7L * 24 * 3600 * 1000      // the database keeps every title added in this window for the picked categories
+        const val WEEK_PAGES_PER_CAT = 12
+        const val WEEK_PAGES_MAX = 160
+        const val WEEK_EVERY_MS = 30L * 60 * 1000
         const val BODY_RESET_BYTES = 6_000_000L  // a saved catalog bigger than this (old full crawls) is dropped: the latest pages reload in seconds
         const val FAST_PAGES = 1500          // the cap while the person asked to load more / count the catalog
         const val MAX_AGE = 6L * 3600 * 1000   // default; the user's setting wins (see refreshMs)
@@ -285,6 +289,7 @@ class Library(private val repo: Repo) {
         start()
         indexKick()
         loadMarked()
+        weekKick()
         // Private mode: its categories may never have been fetched (the saved catalog came from normal mode), so they come first
         val missing = repo.showAdult && wantedCats(langsAll()).any { !catNext.containsKey(it.id) }
         // A newly picked language: its categories' latest pages load now (only those), not the whole catalog
@@ -307,10 +312,10 @@ class Library(private val repo: Repo) {
             if (!diskLoaded) runCatching { readDisk() }.onFailure { android.util.Log.w("TVstreamer", "catalog cache read failed", it) }
             if (repo.vodCats.isEmpty()) return@job
             val now = System.currentTimeMillis()
-            if (hasData && isFresh(now)) { indexKick(); return@job }   // zero portal calls on open (the indexer starts later, gently)
+            if (hasData && isFresh(now)) { indexKick(); weekKick(); return@job }   // zero portal calls on open (the indexer starts later, gently)
             if (hasData) { policy.recordAuto(now); savePolicy(); newest() }
             firstPages(langsAll())
-            indexKick()
+            indexKick(); weekKick()
         }
     }
 
@@ -417,6 +422,44 @@ class Library(private val repo: Repo) {
                 Certs.save()
                 if (sinceBump >= 50) { Certs.publish(); poolMemo.clear(); version++; sinceBump = 0 }
             }
+        }
+    }
+
+    private var weekJob: kotlinx.coroutines.Job? = null
+    @Volatile private var weekAt = 0L
+    /**
+     * Keeps the last 7 days of the picked categories in the database: from page 1 (newest first) until a page reaches
+     * titles older than a week. Gentle (the portal limiter, a pause between pages, nothing while a video plays or Live TV
+     * loads, a page cap per category and per run) and at most every 30 minutes.
+     */
+    fun weekKick() {
+        val now0 = System.currentTimeMillis()
+        if (stopped || repo.store.portal.isBlank() || weekJob?.isActive == true || now0 - weekAt < WEEK_EVERY_MS) return
+        weekJob = scope.launch {
+            delay(6_000)
+            if (!diskLoaded || repo.vodCats.isEmpty() || langsAll().isEmpty()) return@launch
+            weekAt = System.currentTimeMillis()
+            val cutoff = System.currentTimeMillis() - WEEK_MS
+            var spent = 0
+            for (id in indexWanted()) {
+                var p = 1
+                while (p <= WEEK_PAGES_PER_CAT && spent < WEEK_PAGES_MAX) {
+                    if (!indexMayRun()) return@launch
+                    val pg = work.withLock { if (stopped || repo.playing) null else page(id, p) } ?: return@launch
+                    spent++
+                    work.withLock {
+                        val (next, add) = CatalogDisk.merge(all, pg.items, front = p == 1)
+                        if (add.isNotEmpty()) { publish(next, add, bump = indexBumps.changed()); appendDisk(add) }
+                        if (!catNext.containsKey(id) || (catNext[id] ?: 1) <= p) catNext[id] = p + 1
+                    }
+                    val oldest = pg.items.minOfOrNull { it.addedMs } ?: 0L
+                    if (pg.items.isEmpty() || p >= pg.pages || oldest in 1 until cutoff || oldest == 0L) break
+                    p++
+                    delay(500L + kotlin.random.Random.nextLong(500))
+                }
+            }
+            if (indexBumps.flush()) version++
+            work.withLock { writeMeta() }
         }
     }
 
@@ -760,7 +803,8 @@ class Library(private val repo: Repo) {
                 }
                 repo.store.cacheDelete(BODY); repo.store.cacheDelete(FILE); repo.store.cacheDelete(INDEX)
             }
-            val items = d.load(WINDOW)
+            // The newest titles of every category, plus everything added in the last week (so filters and rows cover the week)
+            val items = (d.load(WINDOW) + d.since(System.currentTimeMillis() - WEEK_MS)).distinctBy { it.key }
             if (items.isEmpty()) { if (h == null) readOldCache(); return }
             val meta = h
             if (meta != null) applyMeta(meta)
