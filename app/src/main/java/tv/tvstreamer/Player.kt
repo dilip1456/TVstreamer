@@ -1257,9 +1257,13 @@ fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: 
     val menuScope = rememberCoroutineScope()
     val hasIcons = remember(opts.size, title) { opts.any { menuIcon(it.first) != null } }
     LaunchedEffect(focusKey, opts.size) { delay(60); runCatching { first.requestFocus() } }
-    PopupFrame(onClose, alignment = Alignment.CenterEnd) {
+    // Phone: a full-width sheet from the bottom with big touch rows; TV: the compact panel on the right
+    val phone = !rememberIsTv()
+    val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.72f).dp
+    PopupFrame(onClose, alignment = if (phone) Alignment.BottomCenter else Alignment.CenterEnd) {
         Column(
-            Modifier.padding(end = 48.dp).widthIn(min = 252.dp, max = 340.dp).heightIn(max = 440.dp)
+            (if (phone) Modifier.navigationBarsPadding().padding(horizontal = 10.dp, vertical = 10.dp).fillMaxWidth().heightIn(max = maxH)
+             else Modifier.padding(end = 48.dp).widthIn(min = 252.dp, max = 340.dp).heightIn(max = 440.dp))
                 .glassSurface(RoundedCornerShape(Radii.panel))
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -1289,6 +1293,7 @@ fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: 
 @Composable
 fun MenuEntry(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, dim: Boolean = false, iconSlot: Boolean = false) {
     var f by remember { mutableStateOf(false) }
+    val touch = !rememberIsTv()   // phone: rows at least 48 dp tall
     val bg by androidx.compose.animation.animateColorAsState(
         when { f -> Pal.FocusPill; dim -> Color.Transparent; else -> Pal.Soft },
         Motion.colorSpec(), label = "menuBg")
@@ -1300,7 +1305,9 @@ fun MenuEntry(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
             .background(bg)
             .focusRing(if (f) 1f else 0f, RoundedCornerShape(Radii.row))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .heightIn(min = if (touch) 48.dp else 0.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
         val tint = when { f -> Pal.OnFocusPill; dim -> Pal.Dim; else -> Pal.Text }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
