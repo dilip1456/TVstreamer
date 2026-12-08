@@ -260,6 +260,23 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         }
     )
     LaunchedEffect(Unit) { delay(150); runCatching { fieldFr.requestFocus() } }
+    // Private mode searches every title by default, so a title can be found and given the parental guide
+    LaunchedEffect(Unit) { if (repo.showAdult) repo.searchAll = true }
+    // Tap a title twice: parental guide on / off. A single tap opens it after a short wait.
+    val tapCtx = androidx.compose.ui.platform.LocalContext.current
+    val tapAt = remember { mutableMapOf<String, Long>() }
+    var tapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun tap(item: Item, openIt: () -> Unit) {
+        val now = System.currentTimeMillis()
+        if (now - (tapAt[item.key] ?: 0L) < 450L) {
+            tapJob?.cancel(); tapAt.remove(item.key)
+            repo.toggleAdult(item)
+            toast(tapCtx, if (repo.guideOn(item)) "Parental guide: on" else "Parental guide: off")
+        } else {
+            tapAt[item.key] = now; tapJob?.cancel()
+            tapJob = scope.launch { delay(450); openIt() }
+        }
+    }
     // The remote's mic / search key (or a long press on 🎤) asked for voice
     LaunchedEffect(st.voiceReq) {
         if (st.voiceReq > st.voiceHandled) { st.voiceHandled = st.voiceReq; delay(250); voice.start() }
@@ -404,7 +421,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
                 item(span = { GridItemSpan(maxLineSpan) }) { Section("✨ Suggested", ai.size) }
                 val a0 = firstMod()
                 gridItemsIndexed(ai, key = { i, it -> "ai|$i|${it.key}" }) { i, it ->
-                    PosterCard(it, posterW, null, if (i == 0) a0 else Modifier, { open(it) },
+                    PosterCard(it, posterW, null, if (i == 0) a0 else Modifier, { tap(it) { open(it) } },
                         { aiMenu = it }, fav = repo.isFav(it)) { Keys.focused = it }
                 }
             }
@@ -424,7 +441,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
                     item(span = { GridItemSpan(maxLineSpan) }) { Section(pr.title, pr.groups.size) }
                     val p0 = firstMod()
                     gridItemsIndexed(pr.groups, key = { i, g -> "person|$i|${g.key}" }) { i, g ->
-                        PosterCard(g.best, posterW, null, if (i == 0) p0 else Modifier, { open(g.best) },
+                        PosterCard(g.best, posterW, null, if (i == 0) p0 else Modifier, { tap(g.best) { open(g.best) } },
                             { aiMenu = g.best; menuVer = g.items.size }, fav = repo.isFav(g.best), versions = g.items.size) { Keys.focused = g.best }
                     }
                 }
@@ -433,7 +450,7 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
                     item(span = { GridItemSpan(maxLineSpan) }) { Section(title, list.size) }
                     val m0 = firstMod()
                     gridItemsIndexed(list, key = { i, g -> "$title|$i|${g.key}" }) { i, g ->
-                        PosterCard(g.best, posterW, null, if (i == 0) m0 else Modifier, { open(g.best) },
+                        PosterCard(g.best, posterW, null, if (i == 0) m0 else Modifier, { tap(g.best) { open(g.best) } },
                             { aiMenu = g.best; menuVer = g.items.size }, fav = repo.isFav(g.best), versions = g.items.size) { Keys.focused = g.best }
                     }
                 }

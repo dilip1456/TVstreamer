@@ -679,7 +679,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         if (i.kind == "vod") {
             if (isPrivateTitle(i)) { store.adultOff = store.adultOff + i.key; store.adultMarks = m - i.key }
             else { store.adultMarks = m + i.key; store.adultOff = store.adultOff - i.key }
-            adultVer++; runCatching { lib.indexKick() }
+            adultVer++; runCatching { lib.indexKick(); lib.loadMarked() }
             return
         }
         store.adultMarks = if (i.key in m) m - i.key else m + i.key

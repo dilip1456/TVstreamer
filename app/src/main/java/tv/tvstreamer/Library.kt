@@ -277,6 +277,7 @@ class Library(private val repo: Repo) {
     fun ensure(tab: String = "", langs: Set<String>? = null, @Suppress("UNUSED_PARAMETER") force: Boolean = false) {
         start()
         indexKick()
+        loadMarked()
         // Private mode: its categories may never have been fetched (the saved catalog came from normal mode), so they come first
         val missing = repo.showAdult && wantedCats(langsAll()).any { !catNext.containsKey(it.id) }
         // A newly picked language: its categories' latest pages load now (only those), not the whole catalog
@@ -741,6 +742,22 @@ class Library(private val repo: Repo) {
     private fun searchWords(i: Item): String =
         (SearchIndex.words(i.name) + SearchIndex.words(itemLang(i)) + SearchIndex.words(i.cast) + SearchIndex.words(i.director) +
             SearchIndex.words(i.year) + (catOf(i.cat)?.let { SearchIndex.words(it.title) } ?: emptyList())).distinct().joinToString(" ")
+
+    @Volatile private var markedLoaded = -1
+    /** Private mode: every title marked "Parental guide" is brought into memory, wherever it was saved, so Movies and Shows list them all. */
+    fun loadMarked() {
+        val marks = AdultContent.marks.filter { it.startsWith("vod:") }
+        if (!repo.showAdult || marks.isEmpty() || markedLoaded == marks.size) return
+        job("marked") {
+            val missing = marks.filter { it !in knownKeys }
+            val items = if (missing.isEmpty()) emptyList() else runCatching { db().byKeys(missing) }.getOrDefault(emptyList())
+            markedLoaded = marks.size
+            if (items.isNotEmpty()) work.withLock {
+                val (next, add) = CatalogDisk.merge(all, items, front = false)
+                if (add.isNotEmpty()) publish(next, add)
+            }
+        }
+    }
 
     /** Saved titles matching every word, including those not held in memory (search uses the whole saved catalog). */
     fun dbSearch(words: List<String>): List<Item> =

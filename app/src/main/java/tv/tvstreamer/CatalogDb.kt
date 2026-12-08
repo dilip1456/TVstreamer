@@ -54,6 +54,19 @@ class CatalogDb(file: File) {
         return out
     }
 
+    /** The saved titles with these keys (e.g. the ones marked "Parental guide"), memory or not. */
+    fun byKeys(keys: Collection<String>): List<Item> {
+        val out = ArrayList<Item>()
+        keys.toList().chunked(400).forEach { part ->
+            runCatching {
+                db.rawQuery("SELECT j FROM items WHERE k IN (" + part.joinToString(",") { "?" } + ")", part.toTypedArray()).use { c ->
+                    while (c.moveToNext()) runCatching { out += Item.from(org.json.JSONObject(c.getString(0))) }
+                }
+            }
+        }
+        return out
+    }
+
     /** Titles whose words start with every one of [words] (all saved titles, not only those in memory). */
     fun search(words: List<String>, limit: Int = 600): List<Item> {
         val toks = words.map { w -> w.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() }
