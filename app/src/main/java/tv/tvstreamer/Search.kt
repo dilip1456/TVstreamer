@@ -76,7 +76,8 @@ data class SearchResult(val live: List<Item>, val movies: List<Group>, val serie
 /** Fewer matching cards than this in the saved catalog: ask the portal's search too (gently, see Repo.portalSearch). */
 const val FEW_SEARCH = 20
 
-private fun Repo.searchable(i: Item): Boolean = "vod:${i.cat}" !in hidden &&
+/** Search covers every title, also the ones in categories hidden from browsing (hiding only tidies the lists). */
+private fun Repo.searchable(i: Item): Boolean =
     if (showAdult) (searchAll || isPrivateTitle(i)) else !AdultContent.hard(i, lib.catLocked(i))
 
 /** One saved title, prepared for search: its cleaned title folded once, its year and language. */
