@@ -522,7 +522,7 @@ private fun BrowseRow(ch: Item, compact: Boolean, playing: Boolean, selector: Bo
             true
         }
         .background(if (f) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.FocusBg, Pal.Accent.copy(alpha = 0.55f))) else if (playing) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.Accent.copy(alpha = 0.22f), Pal.Surface.copy(alpha = 0.4f))) else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.Surface.copy(alpha = 0.7f), Pal.Surface.copy(alpha = 0.4f))))
-        .combinedClickable(onClick = onOk, onLongClick = onHold).padding(horizontal = 10.dp),
+        .combinedClickable(onClick = onOk, onLongClick = if (compact) onMenu else onHold).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.widthIn(min = 30.dp), contentAlignment = Alignment.CenterEnd) {
             if (ch.num > 0) Label("${ch.num}", Ts.CAPTION, if (f) Pal.OnFocusPill else tint(ch.cat).copy(alpha = 0.9f))

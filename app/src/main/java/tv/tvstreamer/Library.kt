@@ -241,13 +241,14 @@ class Library(private val repo: Repo) {
     /** Language -> count for the tab's picker: titles in the local catalog, or categories before it has loaded. */
     fun languages(tab: String): List<Pair<String, Int>> {
         val showAdult = repo.showAdult
-        val counts = if (hasData)
+        // Private mode lists the languages of every category (the picked ones decide what is loaded and searched for adult titles)
+        val counts = if (hasData && !showAdult)
             all.filter { wantItem(it, tab) && visible(it, showAdult) }.groupingBy { itemLang(it) }.eachCount()
-        else repo.vodCats.filter { repo.listOk(it.locked) && catForTab(it, tab) }.groupingBy { catLang(it) }.eachCount()
+        else repo.vodCats.filter { (showAdult || repo.listOk(it.locked)) && catForTab(it, tab) }.groupingBy { catLang(it) }.eachCount()
         return counts.toList().sortedWith(compareBy<Pair<String, Int>> { it.first == Tags.OTHER }.thenByDescending { it.second })
     }
     /** What [languages] counts: "title" (local catalog) or "category". */
-    val countUnit: String get() = if (hasData) "title" else "category"
+    val countUnit: String get() = if (hasData && !repo.showAdult) "title" else "category"
 
     fun selected(tab: String): Set<String>? = repo.store.langs(tab)
 
@@ -261,15 +262,20 @@ class Library(private val repo: Repo) {
     // ---- Loading (gentle, selected languages only) ----
 
     private fun langsAll(): Set<String> =
-        if (repo.showAdult) repo.vodCats.flatMap { catLangs(it) }.toSet()   // Private looks through every language
+        if (repo.showAdult) {
+            // Private mode follows the languages you picked; with none picked it looks through every language
+            val sel = (selected("movies") ?: emptySet()) + (selected("series") ?: emptySet())
+            if (sel.isNotEmpty()) sel else repo.vodCats.flatMap { catLangs(it) }.toSet()
+        }
         else (selected("movies") ?: emptySet()) + (selected("series") ?: emptySet())
 
     /** Categories worth fetching for [langs]: name language selected, or titles of a selected language found in it. */
     fun wantedCats(langs: Set<String>, tab: String = ""): List<Cat> {
         if (langs.isEmpty()) return emptyList()
         return repo.visibleVod().filter { c ->
-            repo.listOk(c.locked) && (tab.isEmpty() || catForTab(c, tab)) &&
-                (repo.showAdult || catLang(c) in langs || catMix[c.id]?.any { it in langs } == true)
+            // Private mode: adult (locked) categories always, other categories by the picked languages (adult titles are found inside them)
+            (repo.showAdult || repo.listOk(c.locked)) && (tab.isEmpty() || catForTab(c, tab)) &&
+                ((repo.showAdult && c.locked) || catLang(c) in langs || catMix[c.id]?.any { it in langs } == true)
         }
     }
 
