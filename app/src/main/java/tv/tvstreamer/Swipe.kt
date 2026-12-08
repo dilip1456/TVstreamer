@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The titles of the list Swipe was opened from (kept while the player or a detail page is open, so Back returns to the same card). */
 class SwipeDeck(val title: String, val items: List<Item>)
@@ -31,6 +32,22 @@ class SwipeDeck(val title: String, val items: List<Item>)
 object Swipe {
     var deck: SwipeDeck? = null
     private const val CAP = 20_000
+
+    /** AI content notes, per title key, for this session (asked only when the user taps "Scenes?"). */
+    val scenes = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    private fun prompt(i: Item): String =
+        "Movie or show: \"${i.name}\"" + (i.year.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") + ".\n" +
+        "Does it contain sex scenes or nudity? Answer as a parental guide, from what you know about this title. " +
+        "Reply as JSON {\"level\":\"none|mild|moderate|explicit|unknown\",\"summary\":\"two or three plain sentences: what kind of scenes " +
+        "(sex, nudity, violence, language) and roughly how prominent, no graphic detail\"}. If you do not know this title, use level unknown and say so."
+
+    /** Blocking (call off the main thread). Returns "Level: summary". */
+    fun askScenes(i: Item): String {
+        val o = org.json.JSONObject(Gemini.generate(prompt(i)).trim().removePrefix("```json").removeSuffix("```").trim())
+        val lv = o.optString("level", "unknown").replaceFirstChar { it.uppercase() }
+        return "$lv. " + o.optString("summary").trim()
+    }
 
     fun decided(store: Store): Set<String> = runCatching {
         val a = org.json.JSONArray(store.swipedJson.ifEmpty { "[]" })
@@ -55,6 +72,7 @@ fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Uni
     val top = queue.firstOrNull()
     val offX = remember(top?.key) { Animatable(0f) }
     val playFr = remember { FocusRequester() }
+    var asking by remember { mutableStateOf(false) }
     BackHandler { back() }
     LaunchedEffect(top?.key) { delay(120); runCatching { playFr.requestFocus() } }
 
@@ -107,7 +125,11 @@ fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Uni
                                 val meta = listOf(top.year.ifEmpty { top.parsed.year }, top.rating.takeIf { top.ratingNum > 0 }?.let { "★ $it" }, q, top.genre)
                                     .filterNotNull().filter { it.isNotBlank() }.joinToString("   ·   ")
                                 if (meta.isNotEmpty()) Text(meta, color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Clip)
-                                if (top.desc.isNotEmpty()) Text(top.desc, color = Pal.Desc, fontSize = Ts.SECONDARY.sp, maxLines = if (isTv) 8 else 4, overflow = TextOverflow.Clip)
+                                Swipe.scenes[top.key]?.let { n ->
+                                    Text("Scenes: $n", color = Pal.Text, fontSize = Ts.SECONDARY.sp, maxLines = if (isTv) 6 else 5, overflow = TextOverflow.Clip)
+                                    Text("AI note from the title only. It can be wrong.", color = Pal.Dim, fontSize = Ts.CAPTION.sp)
+                                }
+                                if (top.desc.isNotEmpty() && Swipe.scenes[top.key] == null) Text(top.desc, color = Pal.Desc, fontSize = Ts.SECONDARY.sp, maxLines = if (isTv) 8 else 4, overflow = TextOverflow.Clip)
                             }
                         }
                     }
@@ -122,6 +144,17 @@ fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Uni
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     PillButton("✕  Hide", { decide(false) }, size = Ts.HEAD)
                     PillButton("▶  Play", { playIt() }, Modifier.focusRequester(playFr), size = Ts.HEAD, primary = true)
+                    if (repo.showAdult) PillButton(if (asking) "Asking…" else "Scenes?", {
+                        val t = top
+                        if (!Gemini.enabled) Notice.show("Add a Gemini key in Settings > AI first")
+                        else if (!asking && Swipe.scenes[t.key] == null) {
+                            asking = true
+                            scope.launch {
+                                val r = withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Swipe.askScenes(t) }.getOrElse { "Unknown. ${it.message.orEmpty()}" } }
+                                Swipe.scenes[t.key] = r; asking = false
+                            }
+                        }
+                    }, size = Ts.HEAD)
                     PillButton("Later", { skip() }, size = Ts.HEAD)
                     PillButton("＋  My List", { decide(true) }, size = Ts.HEAD)
                 }

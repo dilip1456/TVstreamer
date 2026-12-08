@@ -116,14 +116,17 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         set(v) { p.edit().putString(WatchLists.PREF_MY_NAME, v).apply() }
 
     fun addRecent(i: Item) {
-        if (i.locked && profile != ProfileIds.ADULT) return   // Private keeps its own history
+        if (profile == ProfileIds.ADULT) return                // 2.14.2: Private mode leaves no watch history at all
+        if (i.locked) return
         saveList("recent", (listOf(i) + list("recent").filter { it.key != i.key }).take(30))
     }
 
     private fun resumeArray(): JSONArray =
         runCatching { JSONArray(p.getString("resume", "[]")) }.getOrDefault(JSONArray())
 
-    fun saveResume(i: Item, pos: Long, dur: Long) {
+    /** [force] is for an explicit "mark watched"; playing in Private mode never records a resume point or history. */
+    fun saveResume(i: Item, pos: Long, dur: Long, force: Boolean = false) {
+        if (profile == ProfileIds.ADULT && !force) return
         if (i.locked && profile != ProfileIds.ADULT) return
         val old = resumeArray()
         val out = JSONArray()
