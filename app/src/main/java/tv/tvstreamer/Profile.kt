@@ -108,6 +108,7 @@ fun tabOf(s: Screen): NavTab? = when (s) {
     is Screen.Detail -> tabOf(s.back)
     is Screen.Grid -> tabOf(s.back)
     is Screen.Pool -> tabOf(s.back)
+    is Screen.Swipe -> tabOf(s.back)
     is Screen.Play -> tabOf(s.back)
 }
 
