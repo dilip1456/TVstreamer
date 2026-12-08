@@ -47,7 +47,7 @@ object Certs {
     }
     /** R / TV-MA: mature, but only some of these belong in Private. */
     fun mature(item: Item): Boolean = Tmdb.applies(item) && certOf(item).let { isAdultCert(it) && !isStrong(it) }
-    fun verdictKnown(item: Item): Boolean = Tmdb.applies(item) && Tmdb.cacheKey(item) in verdicts
+    fun verdictKnown(item: Item): Boolean = Tmdb.applies(item) && verdicts.containsKey(Tmdb.cacheKey(item))
     fun verdictCount(): Int = verdicts.size
 
     fun setVerdicts(m: Map<String, String>) {
