@@ -7,9 +7,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 /** Filter for a list of titles: picture quality, language and release years ("" = any). */
-data class TitleFilter(val quality: String = "", val lang: String = "", val years: String = "") {
-    val active: Boolean get() = quality.isNotEmpty() || lang.isNotEmpty() || years.isNotEmpty()
-    fun label(): String = listOf(quality, lang, years).filter { it.isNotEmpty() }.joinToString(" · ")
+data class TitleFilter(val quality: String = "", val lang: String = "", val years: String = "", val genre: String = "", val advisory: String = "") {
+    val active: Boolean get() = quality.isNotEmpty() || lang.isNotEmpty() || years.isNotEmpty() || genre.isNotEmpty() || advisory.isNotEmpty()
+    fun label(): String = listOf(quality, lang, genre, advisory, years).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
 object TitleFilters {
@@ -30,8 +30,18 @@ object TitleFilters {
         else -> 0..Int.MAX_VALUE
     }
 
+    /** Parental advisory choice for a title: its age rating, "Marked" (your Parental guide mark) or "Not rated". */
+    const val MARKED = "Marked parental guide"
+    const val UNRATED = "Not rated"
+    fun advisoryOf(g: Group): String = Certs.certOf(g.best).ifEmpty { UNRATED }
+
     fun keep(lib: Library, g: Group, f: TitleFilter): Boolean {
         if (!f.active) return true
+        if (f.genre.isNotEmpty() && f.genre !in lib.genresOf(g.best)) return false
+        if (f.advisory.isNotEmpty()) {
+            if (f.advisory == MARKED) { if (g.items.none { it.key in AdultContent.marks }) return false }
+            else if (advisoryOf(g) != f.advisory) return false
+        }
         if (f.quality.isNotEmpty() && g.items.none { qualityOf(it) == f.quality }) return false
         if (f.lang.isNotEmpty() && lib.itemLang(g.best) != f.lang) return false
         if (f.years.isNotEmpty()) {
@@ -62,6 +72,22 @@ fun FilterDialog(cards: List<Group>, lib: Library, cur: TitleFilter, onChange: (
                 langs.forEach { (l, c) -> add((mark(cur.lang == l) + "$l  ($c)") to { onChange(cur.copy(lang = l)); onClose() }) }
             }, focusKey = "filter-l", onClose = { step = "" })
         }
+        "g" -> {
+            val gs = cards.flatMap { lib.genresOf(it.best).distinct() }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }
+            ChoiceDialog("Genre", buildList {
+                add((mark(cur.genre.isEmpty()) + "Any") to { onChange(cur.copy(genre = "")); onClose() })
+                gs.forEach { (g, c) -> add((mark(cur.genre == g) + "$g  ($c)") to { onChange(cur.copy(genre = g)); onClose() }) }
+            }, focusKey = "filter-g", onClose = { step = "" })
+        }
+        "p" -> {
+            val ad = cards.groupingBy { TitleFilters.advisoryOf(it) }.eachCount().toList().sortedByDescending { it.second }
+            val marked = cards.count { g -> g.items.any { it.key in AdultContent.marks } }
+            ChoiceDialog("Parental advisory", buildList {
+                add((mark(cur.advisory.isEmpty()) + "Any") to { onChange(cur.copy(advisory = "")); onClose() })
+                if (marked > 0) add((mark(cur.advisory == TitleFilters.MARKED) + "${TitleFilters.MARKED}  ($marked)") to { onChange(cur.copy(advisory = TitleFilters.MARKED)); onClose() })
+                ad.forEach { (a, c) -> add((mark(cur.advisory == a) + "$a  ($c)") to { onChange(cur.copy(advisory = a)); onClose() }) }
+            }, focusKey = "filter-p", onClose = { step = "" })
+        }
         "y" -> ChoiceDialog("Release year", buildList {
             add((mark(cur.years.isEmpty()) + "Any") to { onChange(cur.copy(years = "")); onClose() })
             TitleFilters.yearChoices.forEach { y -> add((mark(cur.years == y) + y) to { onChange(cur.copy(years = y)); onClose() }) }
@@ -69,6 +95,8 @@ fun FilterDialog(cards: List<Group>, lib: Library, cur: TitleFilter, onChange: (
         else -> ChoiceDialog("Filter by", buildList {
             add("Picture quality: ${cur.quality.ifEmpty { "Any" }}" to { step = "q" })
             add("Language: ${cur.lang.ifEmpty { "Any" }}" to { step = "l" })
+            add("Genre: ${cur.genre.ifEmpty { "Any" }}" to { step = "g" })
+            add("Parental advisory: ${cur.advisory.ifEmpty { "Any" }}" to { step = "p" })
             add("Release year: ${cur.years.ifEmpty { "Any" }}" to { step = "y" })
             if (cur.active) add("Clear filters" to { onChange(TitleFilter()); onClose() })
         }, focusKey = "filter", onClose = onClose)

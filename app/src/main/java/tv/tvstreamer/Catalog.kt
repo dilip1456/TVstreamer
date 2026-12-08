@@ -147,7 +147,7 @@ private object ShelfSnap {
         }.filter { it.items.isNotEmpty() }
     }.getOrDefault(emptyList())
 }
-private const val GENRE_ROWS = 6
+private const val GENRE_ROWS = 10
 
 /** Poster width: fixed on TV, from the screen width on phones (about 3.3 posters visible). */
 @Composable
@@ -270,9 +270,18 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
                 pool = Screen.Pool(tab, lang, genre, title, s, Screen.Home))
         }
         val p = if (order.size > 1 || langs.size > 1) "$lang · " else ""
+        val noun = if (tab == "series") "shows" else "movies"
+        // The whole language first (See all opens every title, sortable and filterable), then the curated rows
+        shelf("all", "All $lang $noun", lib.sort(groups, Sorts.ADDED), "", Sorts.ADDED)
+        // Most watched: what you watched most often, from your history (no row until something was watched)
+        run {
+            val seen = repo.store.history().groupingBy { lib.groupKey(it) }.eachCount()
+            val mine = groups.filter { (seen[lib.groupKey(it.best)] ?: 0) > 0 }.sortedByDescending { seen[lib.groupKey(it.best)] ?: 0 }
+            if (mine.isNotEmpty()) out += Shelf("lang:$tab:$lang:watched", "${p}Most watched", mine.take(ROW_LIMIT).map { it.best }, "vod", versions = vcount)
+        }
         shelf("added", "${p}Latest added", lib.sort(groups, Sorts.ADDED), "", Sorts.ADDED)
-        shelf("rated", "${p}Top rated", lib.sort(groups, Sorts.RATING).filter { lib.ratingOf(it.best) > 0 }, "", Sorts.RATING)
-        shelf("new", "${p}Newest releases", lib.sort(groups, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "", Sorts.YEAR)
+        shelf("rated", "${p}Top IMDb rated", lib.sort(groups, Sorts.RATING).filter { lib.ratingOf(it.best) > 0 }, "", Sorts.RATING)
+        shelf("new", "${p}Latest releases", lib.sort(groups, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "", Sorts.YEAR)
         // Good prints only (no CAM / TS): the newest titles you would actually watch, and the best of those
         shelf("hd", "${p}Latest releases in HD", lib.sort(groups.filter { it.best.parsed.rank >= 4 }, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "q:hd", Sorts.YEAR)
         shelf("k4", "${p}Latest in 4K", lib.sort(groups.filter { it.best.parsed.rank >= 6 }, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "q:4k", Sorts.YEAR)
