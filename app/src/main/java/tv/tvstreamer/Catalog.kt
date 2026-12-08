@@ -228,7 +228,7 @@ fun heroPicks(repo: Repo, mode: String): List<HeroPick> {
     if (repo.store.history().isEmpty() && repo.store.continueList().isEmpty()) return emptyList()
     fun ok(i: Item) = i.kind == "vod" && !i.isEpisode() && !i.isEpisodeLike() &&
         repo.shown(i) && repo.lib.wantItem(i, mode) &&
-        "vod:${i.cat}" !in repo.hidden && "title:${i.key}" !in repo.hidden
+        "vod:${i.cat}" !in repo.hidden && "title:${i.key}" !in repo.hidden && !PrivateSeen.seen(repo.store, i)
     val exclude = HeroOrder.historyKeys(repo.store.history() + repo.store.continueList().map { it.first })
     return HeroOrder.newest(repo.lib.everything(), { it.addedMs }, { HeroOrder.showKey(it) }, exclude, ::ok)
         .map { HeroPick(it, it, 0L, 0L) }
@@ -379,7 +379,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         lib.fewResults(mode, langs, n)
     }
 
-    fun wantItem(i: Item): Boolean = lib.wantItem(i, mode)
+    fun wantItem(i: Item): Boolean = lib.wantItem(i, mode) && !PrivateSeen.seen(repo.store, i)
     fun buildShelves(): List<Shelf> = buildList {
         val sensitive = repo.showAdult
         // Always show category rows so series/movies can be clicked and loaded on demand
@@ -408,7 +408,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         // marked titles, NC-17 / X, R and TV-MA titles the AI check rates moderate or explicit, adult sounding names),
         // whatever languages are picked
         if (tabbed && sensitive) {
-            val g = lib.cards(lib.pool(mode, null))
+            val g = lib.cards(lib.pool(mode, null)).filter { !PrivateSeen.seen(repo.store, it.best) }
             if (g.isNotEmpty()) {
                 fun poolRow(key: String, title: String, list: List<Group>, sort: String, genre: String) {
                     if (list.isEmpty()) return
@@ -478,7 +478,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     var shelvesReady by remember(mode) { mutableStateOf(snapShelves.isNotEmpty()) }
     // Channel hide keys (ch:) must not rebuild movie/series rows; only group / VOD hides change the catalog.
     val catalogHideSig = remember(repo.hidden) { repo.hidden.filter { it.startsWith("vod:") || it.startsWith("grp:") }.toSet() }
-    val coreShelves by produceState(snapShelves, mode, PrivateAi.ver,  cont, recent, langShelves, lib.version, catalogHideSig,
+    val coreShelves by produceState(snapShelves, mode, PrivateAi.ver, PrivateSeen.ver,  cont, recent, langShelves, lib.version, catalogHideSig,
         repo.vodCats, repo.vodOrder, repo.favs, repo.userLists, Gemini.enabled, showAdult, homeLangs, langs, rowErrs, repo.liveMode, repo.folders) {
         val built = withContext(Dispatchers.Default) { runCatching { buildShelves() }.getOrNull() }
         if (built != null) {
@@ -1681,8 +1681,8 @@ fun GridScreen(repo: Repo, cat: Cat, open: (Item) -> Unit, play: (List<Item>, In
     // Same title in several qualities shows once (best version first); sorted on what is loaded so far
     // Stable: titles already on screen keep their place when a page arrives (no jump back / repeats, see Paging)
     val order = remember(cat.id, sort) { arrayOf(emptyList<String>()) }
-    val allCards = remember(items, sort, Tmdb.version) {
-        Paging.stable(order[0], repo.lib.sort(repo.lib.cards(items), sort)) { it.best.key }.also { c -> order[0] = c.map { it.best.key } }
+    val allCards = remember(items, sort, Tmdb.version, PrivateSeen.ver) {
+        Paging.stable(order[0], repo.lib.sort(repo.lib.cards(items.filter { !PrivateSeen.seen(repo.store, it) }), sort)) { it.best.key }.also { c -> order[0] = c.map { it.best.key } }
     }
     var filter by remember(cat.id) { mutableStateOf(TitleFilter()) }
     var filterOpen by remember { mutableStateOf(false) }
@@ -1818,9 +1818,9 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
     var sortMenu by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Item?>(null) }
     val order = remember(lang, genre, sort) { arrayOf(emptyList<String>()) }
-    val allCards by produceState(emptyList<Group>(), lang, genre, sort, lib.version, Tmdb.version) {
+    val allCards by produceState(emptyList<Group>(), lang, genre, sort, lib.version, Tmdb.version, PrivateSeen.ver) {
         value = withContext(Dispatchers.Default) {
-            val g = lib.cards(lib.pool(tab, if (lang == "*") null else setOf(lang)))
+            val g = lib.cards(lib.pool(tab, if (lang == "*") null else setOf(lang))).filter { !PrivateSeen.seen(repo.store, it.best) }
             // Stable order: new titles are appended, what is on screen stays put (see Paging)
             Paging.stable(order[0], lib.sort(if (genre.isEmpty() || genre.startsWith("saved:")) g else g.filter { lib.matchesGenre(it, genre) }, sort)) { it.key }
                 .also { c -> order[0] = c.map { it.key } }

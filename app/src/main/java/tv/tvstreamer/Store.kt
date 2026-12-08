@@ -106,6 +106,14 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     var swipedJson: String
         get() = p.getString("swiped", "") ?: ""
         set(v) { p.edit().putString("swiped", v).apply() }
+    /** Titles already played in Private mode (see PrivateSeen). Stays on this device. */
+    var privateSeenJson: String
+        get() = p.getString("private_seen", "") ?: ""
+        set(v) { p.edit().putString("private_seen", v).apply() }
+    /** Private mode: keep titles already played out of the catalogs (default on). */
+    var hideSeen: Boolean
+        get() = p.getBoolean("private_hide_seen", true)
+        set(v) { p.edit().putBoolean("private_hide_seen", v).apply() }
     /** What Swipe learned: names liked (right) and passed (left), newest last. Stays on this device. */
     var swipeTasteJson: String
         get() = p.getString("swipe_taste", "") ?: ""
@@ -130,7 +138,12 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
 
     /** [force] is for an explicit "mark watched"; playing in Private mode never records a resume point or history. */
     fun saveResume(i: Item, pos: Long, dur: Long, force: Boolean = false) {
-        if (profile == ProfileIds.ADULT && !force) return
+        if (profile == ProfileIds.ADULT && !force) {
+            // No history in Private mode; a title played for a couple of minutes (or a tenth of it) is only remembered as seen
+            if (i.kind == "vod" && dur > 0 && (pos >= 120_000L || pos * 10 >= dur)) PrivateSeen.add(this, i)
+            return
+        }
+        if (profile == ProfileIds.ADULT && i.kind == "vod") PrivateSeen.add(this, i)   // an explicit "mark watched"
         if (i.locked && profile != ProfileIds.ADULT) return
         val old = resumeArray()
         val out = JSONArray()
@@ -573,7 +586,7 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         /** Prefs stored in their own sync entries. */
         val STRUCTURED = setOf("fav", "hidden", "custom_cats", "recent", "resume", "lastep", "ch_names")
         /** Never synced. */
-        val LOCAL_ONLY = setOf("fav_ch_migrated", "update_declined", "catalog_refresh_hours", "catalog_folded", "swipe_taste")
+        val LOCAL_ONLY = setOf("fav_ch_migrated", "update_declined", "catalog_refresh_hours", "catalog_folded", "swipe_taste", "private_seen", "private_hide_seen")
         /** Files that are per profile (the rest of the caches are shared by everyone). */
         val OWN_FILES = setOf("lib.json", "reminders.json", "live_last_cat.txt", "ai_suggest.json", "ai_feedback.json")
     }

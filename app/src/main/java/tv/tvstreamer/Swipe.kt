@@ -73,7 +73,7 @@ fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Uni
     var listId by remember { mutableStateOf(repo.store.sort("swipe_list", "").takeIf { id -> repo.watchLists.any { it.id == id } } ?: repo.defaultListId) }
     var listMenu by remember { mutableStateOf(false) }
     val listName = repo.watchLists.firstOrNull { it.id == listId }?.name ?: repo.defaultList().name
-    val queue = remember(deck, done, repo.hidden) { deck.items.filter { it.key !in done && "title:${it.key}" !in repo.hidden } }
+    val queue = remember(deck, done, repo.hidden) { deck.items.filter { it.key !in done && "title:${it.key}" !in repo.hidden && !PrivateSeen.seen(repo.store, it) } }
     val top = queue.firstOrNull()
     val offX = remember(top?.key) { Animatable(0f) }
     val playFr = remember { FocusRequester() }

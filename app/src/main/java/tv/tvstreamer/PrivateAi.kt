@@ -123,3 +123,40 @@ object PrivateAi {
         } catch (_: Exception) { asked[tab] = now - TTL_MS + 600_000L }   // quota or network: try again in 10 minutes
     }
 }
+
+/**
+ * Private mode leaves no watch history, but a title you already played there is quietly kept out of the Private catalogs
+ * (you bookmark what you liked). Stored only on this device; Settings can turn it off or clear it.
+ */
+object PrivateSeen {
+    @Volatile private var set: LinkedHashSet<String>? = null
+    var ver by mutableIntStateOf(0); private set
+    private const val CAP = 20_000
+
+    private fun load(store: Store): LinkedHashSet<String> = set ?: synchronized(this) {
+        set ?: LinkedHashSet<String>().also { s ->
+            runCatching { val a = JSONArray(store.privateSeenJson.ifEmpty { "[]" }); for (n in 0 until a.length()) s.add(a.getString(n)) }
+            set = s
+        }
+    }
+    private fun keyOf(i: Item) = if (Tmdb.applies(i)) Tmdb.cacheKey(i) else i.key
+
+    /** True in Private mode for a title already played there (all its versions), when hiding is on. */
+    fun seen(store: Store, i: Item): Boolean {
+        if (store.profile != ProfileIds.ADULT || !store.hideSeen) return false
+        val s = load(store)
+        return keyOf(i) in s || i.key in s
+    }
+
+    fun add(store: Store, i: Item) {
+        val s = load(store); val k = keyOf(i)
+        if (!s.add(k)) return
+        while (s.size > CAP) s.remove(s.first())
+        store.privateSeenJson = JSONArray(s.toList()).toString()
+        ver++
+    }
+
+    fun clearTick() { ver++ }
+    fun clear(store: Store) { load(store).clear(); store.privateSeenJson = "[]"; ver++ }
+    fun count(store: Store): Int = load(store).size
+}

@@ -315,6 +315,13 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                     SettingRow("Scan now", "Check ratings now instead of in the background") {
                         repo.lib.certScanNow(); note = "Scanning ratings. Rows fill in as they are found"
                     }
+                    SettingRow("Hide titles I have already played", (if (repo.store.hideSeen) "On" else "Off") + ". %,d remembered on this device. Private keeps no history; this only keeps played titles out of the catalogs".format(PrivateSeen.count(repo.store))) {
+                        repo.store.hideSeen = !repo.store.hideSeen; repo.lib.privateChanged(); PrivateSeen.clearTick()
+                        note = if (repo.store.hideSeen) "Played titles are hidden from the Private catalogs" else "Played titles show again"
+                    }
+                    SettingRow("Forget played titles", "Show everything again in the Private catalogs") {
+                        PrivateSeen.clear(repo.store); repo.lib.privateChanged(); note = "Cleared"
+                    }
                     SettingRow("Refresh Private list", if (PrivateScan.running) "Checking %,d of %,d R / TV-MA titles".format(PrivateScan.done, PrivateScan.total)
                         else "Check R and TV-MA titles again with AI (needs a Gemini key). %,d checked so far".format(Certs.verdictCount())) {
                         if (!Gemini.enabled) note = "Add a Gemini key in Settings > AI first"
