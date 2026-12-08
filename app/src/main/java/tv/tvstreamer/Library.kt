@@ -397,6 +397,9 @@ class Library(private val repo: Repo) {
     var certTotal by androidx.compose.runtime.mutableIntStateOf(0)
         private set
     @Volatile private var certFast = false
+    /** Private lists changed (AI verdicts, taste picks): build them again. */
+    fun privateChanged() { poolMemo.clear(); version++ }
+
     /** "Scan now": starts the pass at once and without the slow pace (it still waits while something plays). */
     fun certScanNow() { certFast = true; certJob?.cancel(); certJob = null; certKick() }
 

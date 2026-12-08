@@ -315,6 +315,15 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                     SettingRow("Scan now", "Check ratings now instead of in the background") {
                         repo.lib.certScanNow(); note = "Scanning ratings. Rows fill in as they are found"
                     }
+                    SettingRow("Refresh Private list", if (PrivateScan.running) "Checking %,d of %,d R / TV-MA titles".format(PrivateScan.done, PrivateScan.total)
+                        else "Check R and TV-MA titles again with AI (needs a Gemini key). %,d checked so far".format(Certs.verdictCount())) {
+                        if (!Gemini.enabled) note = "Add a Gemini key in Settings > AI first"
+                        else { PrivateScan.start(repo, redo = true); note = "Checking again. The Private lists fill in as answers arrive" }
+                    }
+                    SettingRow("Refresh Picked for you", "Ask AI for new Private picks from your favourites and swipes") {
+                        if (!Gemini.enabled) note = "Add a Gemini key in Settings > AI first"
+                        else { PrivateAi.ensure(repo, "movies", force = true); PrivateAi.ensure(repo, "series", force = true); note = "Asking for new picks" }
+                    }
                 }
                 SettingRow(L.CHECK_UPDATE, Updater.statusLine()) {
                     note = "Checking for updates…"

@@ -106,6 +106,10 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     var swipedJson: String
         get() = p.getString("swiped", "") ?: ""
         set(v) { p.edit().putString("swiped", v).apply() }
+    /** What Swipe learned: names liked (right) and passed (left), newest last. Stays on this device. */
+    var swipeTasteJson: String
+        get() = p.getString("swipe_taste", "") ?: ""
+        set(v) { p.edit().putString("swipe_taste", v).apply() }
     /** Id of the default watchlist ("" = My List). */
     var watchlistDefault: String
         get() = p.getString(WatchLists.PREF_DEFAULT, "") ?: ""
@@ -569,7 +573,7 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         /** Prefs stored in their own sync entries. */
         val STRUCTURED = setOf("fav", "hidden", "custom_cats", "recent", "resume", "lastep", "ch_names")
         /** Never synced. */
-        val LOCAL_ONLY = setOf("fav_ch_migrated", "update_declined", "catalog_refresh_hours", "catalog_folded")
+        val LOCAL_ONLY = setOf("fav_ch_migrated", "update_declined", "catalog_refresh_hours", "catalog_folded", "swipe_taste")
         /** Files that are per profile (the rest of the caches are shared by everyone). */
         val OWN_FILES = setOf("lib.json", "reminders.json", "live_last_cat.txt", "ai_suggest.json", "ai_feedback.json")
     }

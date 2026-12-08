@@ -69,6 +69,10 @@ fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Uni
     val isTv = rememberIsTv()
     val scope = rememberCoroutineScope()
     var done by remember { mutableStateOf(Swipe.decided(repo.store)) }
+    // Where a right swipe goes: any watchlist, remembered
+    var listId by remember { mutableStateOf(repo.store.sort("swipe_list", "").takeIf { id -> repo.watchLists.any { it.id == id } } ?: repo.defaultListId) }
+    var listMenu by remember { mutableStateOf(false) }
+    val listName = repo.watchLists.firstOrNull { it.id == listId }?.name ?: repo.defaultList().name
     val queue = remember(deck, done, repo.hidden) { deck.items.filter { it.key !in done && "title:${it.key}" !in repo.hidden } }
     val top = queue.firstOrNull()
     val offX = remember(top?.key) { Animatable(0f) }
@@ -92,9 +96,10 @@ fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Uni
         scope.launch {
             offX.animateTo(if (like) 1400f else -1400f, androidx.compose.animation.core.tween(160))
             if (like) {
-                if (!repo.isListed(t)) repo.addToList(repo.defaultListId, t)
-                Notice.show("Added to ${repo.defaultList().name}")
+                if (!repo.isInList(listId, t)) repo.addToList(listId, t)
+                Notice.show("Added to $listName")
             } else repo.hideTitle(t)
+            PrivateAi.remember(repo.store, t.name, like)
             Swipe.mark(repo.store, t.key)
             done = done + t.key
         }
@@ -102,6 +107,9 @@ fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Uni
     fun skip() { val t = top ?: return; scope.launch { offX.animateTo(0f); done = done + t.key } }   // decide later: not saved, only leaves this session's deck
     fun playIt() { val t = top ?: return; if (t.isSeries) open(t) else play(listOf(t), 0) }
 
+    if (listMenu) ChoiceDialog("Swipe right adds to", repo.watchLists.map { l ->
+        ((if (l.id == listId) "✓  " else "     ") + l.name) to { listId = l.id; repo.store.saveSort("swipe_list", l.id); listMenu = false }
+    }, focusKey = "swipe-list", onClose = { listMenu = false })
     Box(Modifier.fillMaxSize().background(Pal.Bg).padding(horizontal = if (isTv) 48.dp else 14.dp, vertical = 16.dp)) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("${deck.title}  ·  ${queue.size} left", color = Pal.Dim, fontSize = Ts.HEAD.sp, maxLines = 1, overflow = TextOverflow.Clip)
@@ -163,8 +171,10 @@ fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Uni
                     PillButton("✕  Hide", { decide(false) }, size = Ts.HEAD)
                     PillButton("▶  Play", { playIt() }, Modifier.focusRequester(playFr), size = Ts.HEAD, primary = true)
                     PillButton("Later", { skip() }, size = Ts.HEAD)
-                    PillButton("＋  My List", { decide(true) }, size = Ts.HEAD)
+                    PillButton("＋  $listName", { decide(true) }, size = Ts.HEAD)
                 }
+                Spacer(Modifier.height(6.dp))
+                PillButton("Add to: $listName  (change)", { listMenu = true }, size = Ts.CAPTION)
                 if (!isTv) Text("Swipe right to add, left to hide", color = Pal.Dim, fontSize = Ts.CAPTION.sp, modifier = Modifier.padding(top = 6.dp))
             }
         }

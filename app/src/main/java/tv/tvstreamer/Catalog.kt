@@ -404,14 +404,31 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         if (mode == "home") {
             if (recent.isNotEmpty()) add(Shelf("recent", "Recent channels", recent, "itv"))
         }
-        // Private mode: one row of everything under parental guide in this tab (locked categories, marked titles, R / MA rated,
-        // adult sounding), whatever languages are picked
+        // Private mode: catalogs by rating and recency over everything under parental guide in this tab (locked categories,
+        // marked titles, NC-17 / X, R and TV-MA titles the AI check rates moderate or explicit, adult sounding names),
+        // whatever languages are picked
         if (tabbed && sensitive) {
             val g = lib.cards(lib.pool(mode, null))
             if (g.isNotEmpty()) {
-                val title = "Parental guide"
-                add(Shelf("priv:$mode", title, lib.sort(g, Sorts.ADDED).take(ROW_LIMIT).map { it.best }, "vod",
-                    versions = g.associate { it.best.key to it.items.size }, pool = Screen.Pool(mode, "*", "", title, Sorts.ADDED, Screen.Home)))
+                fun poolRow(key: String, title: String, list: List<Group>, sort: String, genre: String) {
+                    if (list.isEmpty()) return
+                    add(Shelf("priv:$mode:$key", title, list.take(ROW_LIMIT).map { it.best }, "vod",
+                        versions = list.take(ROW_LIMIT).associate { it.best.key to it.items.size },
+                        pool = Screen.Pool(mode, "*", genre, title, sort, Screen.Home)))
+                }
+                val byKey = HashMap<String, Group>().also { m -> g.forEach { gr -> gr.items.forEach { m[it.key] = gr } } }
+                val picked = PrivateAi.keys(mode).mapNotNull { byKey[it] }.distinctBy { it.best.key }
+                if (picked.isNotEmpty()) add(Shelf("priv:$mode:picks", "Picked for you", picked.take(ROW_LIMIT).map { it.best }, "vod",
+                    versions = picked.take(ROW_LIMIT).associate { it.best.key to it.items.size }))
+                poolRow("all", "Parental guide", lib.sort(g, Sorts.ADDED), Sorts.ADDED, "")
+                poolRow("rated", "Top IMDb rated", lib.sort(g, Sorts.RATING).filter { lib.ratingOf(it.best) > 0 }, Sorts.RATING, "")
+                poolRow("new", "Latest releases", lib.sort(g, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, Sorts.YEAR, "")
+                listOf("NC-17", "X", "R", "TV-MA", "MA").forEach { cert ->
+                    poolRow("cert:$cert", "Rated $cert", lib.sort(g.filter { Certs.certOf(it.best) == cert }, Sorts.ADDED), Sorts.ADDED, "cert:$cert")
+                }
+                val mine = lib.sort(g.filter { gr -> gr.items.any { it.key in AdultContent.marks } }, Sorts.ADDED)
+                if (mine.isNotEmpty()) add(Shelf("priv:$mode:marked", "Marked by you", mine.take(ROW_LIMIT).map { it.best }, "vod",
+                    versions = mine.take(ROW_LIMIT).associate { it.best.key to it.items.size }))
             }
         }
         // Picked languages: one merged catalog per language (English, English Latest, English Collection ... are one list),
@@ -435,6 +452,15 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         delay(1500)
         Ai.refreshSuggested(repo)
     }
+    // Private mode: scene check of R / TV-MA titles and the "Picked for you" row (own Gemini key; both are quiet without one)
+    LaunchedEffect(showAdult, Gemini.key, lib.hasData, Certs.version) {
+        if (!showAdult || !Gemini.enabled || !lib.hasData) return@LaunchedEffect
+        delay(8000); PrivateScan.run(repo)
+    }
+    LaunchedEffect(showAdult, Gemini.key, lib.hasData, mode) {
+        if (!showAdult || !Gemini.enabled || !lib.hasData || (mode != "movies" && mode != "series")) return@LaunchedEffect
+        delay(5000); PrivateAi.ensure(repo, mode)
+    }
     // Portal notes ("the portal asked to slow down", load stopped ...) float for a few seconds instead of sitting on the page
     LaunchedEffect(lib.note) { if (lib.note.isNotEmpty() && !langs.isNullOrEmpty()) Notice.show(lib.note) }
     // Every suggestion was reviewed: quietly ask for more
@@ -452,7 +478,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     var shelvesReady by remember(mode) { mutableStateOf(snapShelves.isNotEmpty()) }
     // Channel hide keys (ch:) must not rebuild movie/series rows; only group / VOD hides change the catalog.
     val catalogHideSig = remember(repo.hidden) { repo.hidden.filter { it.startsWith("vod:") || it.startsWith("grp:") }.toSet() }
-    val coreShelves by produceState(snapShelves, mode, cont, recent, langShelves, lib.version, catalogHideSig,
+    val coreShelves by produceState(snapShelves, mode, PrivateAi.ver,  cont, recent, langShelves, lib.version, catalogHideSig,
         repo.vodCats, repo.vodOrder, repo.favs, repo.userLists, Gemini.enabled, showAdult, homeLangs, langs, rowErrs, repo.liveMode, repo.folders) {
         val built = withContext(Dispatchers.Default) { runCatching { buildShelves() }.getOrNull() }
         if (built != null) {
