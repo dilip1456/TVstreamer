@@ -126,7 +126,7 @@ fun localVod(repo: Repo, q: String): List<Item> {
             if (sc > 0) e.item to sc else null
         }
         .sortedByDescending { it.second }
-        .take(800).map { it.first }.toList()
+        .take(300).map { it.first }.toList()
 }
 
 /** Saved titles whose portal actors / director field names the query (every word). */
@@ -281,13 +281,14 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         more = true
         // A person lookup (TMDB with the user's key, else Cinemeta; no portal requests) for names, or when little matched
         val askPerson = few || SearchIndex.query(q).words.size >= 2
-        // The person lookup and the portal search run side by side; portal page 1 shows as soon as it arrives
-        val personD = async(Dispatchers.IO) { if (!askPerson) null else runCatching { People.lookup(q) }.getOrNull() }
-        withContext(Dispatchers.IO) {
-            runCatching { repo.portalSearch(q, onPage = { _, acc -> if (this@LaunchedEffect.isActive) result = searchAll(repo, q, st.scope, extra = acc) }) }
+        // The saved results stay on screen untouched (so a card you are on never disappears). Only when few saved titles
+        // matched, or a name was typed, the portal and the person lookup run side by side and the list updates once, if it changed.
+        if (few || askPerson) {
+            val personD = async(Dispatchers.IO) { if (!askPerson) null else runCatching { People.lookup(q) }.getOrNull() }
+            val fuller = withContext(Dispatchers.IO) { searchAll(repo, q, st.scope, portal = few, person = personD.await()) }
+            fun sig(r: SearchResult?) = r?.let { x -> (x.movies + x.series + (x.person?.groups ?: emptyList())).map { it.best.key } + x.live.map { it.key } }
+            if (sig(fuller) != sig(result)) result = fuller
         }
-        // Then everything: saved titles, every portal page (saved too, so a title not saved yet turns up next time) and the person row
-        result = withContext(Dispatchers.IO) { searchAll(repo, q, st.scope, portal = true, person = personD.await()) }
         more = false
         if (few) repo.lib.searchSweep()
     }

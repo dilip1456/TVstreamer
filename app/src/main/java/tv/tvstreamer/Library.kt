@@ -56,7 +56,7 @@ data class Group(val key: String, val items: List<Item>) {
 class Library(private val repo: Repo) {
     companion object {
         const val MORE_PAGES = 3             // each "load more"
-        const val INDEX_BUMP_MS = 180_000L    // 1.72: while indexing, screens re-read the catalog at most once a minute
+        const val INDEX_BUMP_MS = 300_000L    // 1.72: while indexing, screens re-read the catalog at most once a minute
         const val FEW = 40                   // fewer cards than this for the picked languages: fetch a little more
         const val FEW_BUDGET = 9             // ... at most this many extra pages per language choice, per session
         const val SWEEP_PAGES = 4            // 1.69: each search sweep (search opened / few results): this many older pages
@@ -356,12 +356,11 @@ class Library(private val repo: Repo) {
 
     private val indexBumps = BumpThrottle(INDEX_BUMP_MS)
 
-    private fun indexMayRun(): Boolean = IndexGate.canRun(stopped, false /* keeps loading while a video plays, just slower */, repo.api.limiter.paused,
+    private fun indexMayRun(): Boolean = IndexGate.canRun(stopped, repo.playing, repo.api.limiter.paused,
         repo.live.hasSaved(), repo.liveFetching, repo.liveOpen)
 
     // The picked languages and categories first, then every other category: the saved catalog grows toward the whole portal
-    private fun indexWanted(): List<String> =
-        (wantedCats(langsAll()) + repo.vodCats.filter { repo.listOk(it.locked) && "vod:${it.id}" !in repo.hidden }).map { it.id }.distinct()
+    private fun indexWanted(): List<String> = wantedCats(langsAll()).map { it.id }
 
     /** Wanted categories fully indexed / all wanted categories (selected languages and categories). */
     fun indexProgress(): Pair<Int, Int> = indexer.progress(indexWanted())
@@ -420,7 +419,7 @@ class Library(private val repo: Repo) {
                     // 1.72: Live TV first: no index pages until the channel list is saved, while it is fetched, while
                     // Live TV is on screen or a video plays
                     canRun = ::indexMayRun,
-                    fetch = { c, p -> work.withLock { if (stopped) null else page(c, p) } },
+                    fetch = { c, p -> work.withLock { if (stopped || repo.playing) null else page(c, p) } },
                     save = { _, items ->
                         work.withLock {
                             val (next, add) = CatalogDisk.merge(all, items, front = false)
