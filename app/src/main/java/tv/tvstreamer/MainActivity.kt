@@ -58,6 +58,8 @@ sealed interface Screen {
     /** See all for a language / genre row. */
     class Pool(val tab: String, val lang: String, val genre: String, val title: String, val sort: String, val back: Screen) : Screen
     class Play(val list: List<Item>, val index: Int, val back: Screen) : Screen
+    /** Tinder style swipe through a category / list (see Swipe). */
+    class Swipe(val title: String, val back: Screen) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -286,6 +288,7 @@ fun App(repo: Repo) {
             is Screen.Detail -> s.back
             is Screen.Grid -> s.back
             is Screen.Pool -> s.back
+            is Screen.Swipe -> s.back
             is Screen.Languages -> s.back
             Screen.Remote -> Screen.Settings
             Screen.Account -> Screen.Settings
@@ -335,6 +338,7 @@ fun App(repo: Repo) {
         screen = when {
             to is Screen.Grid && cur !is Screen.Grid -> Screen.Grid(to.cat, cur)
             to is Screen.Pool -> Screen.Pool(to.tab, to.lang, to.genre, to.title, to.sort, cur)
+            to is Screen.Swipe -> Screen.Swipe(to.title, cur)
             to is Screen.Languages -> Screen.Languages(to.tab, cur)
             to is Screen.Detail -> Screen.Detail(to.item, cur, to.focusEp)
             else -> to
@@ -480,6 +484,7 @@ fun App(repo: Repo) {
                     is Screen.Detail -> DetailScreen(repo, s.item, play, { back() }, tick, s.focusEp, go)
                     is Screen.Grid -> GridScreen(repo, s.cat, open, play)
                     is Screen.Pool -> PoolScreen(repo, s.tab, s.lang, s.genre, s.title, s.sort, open)
+                    is Screen.Swipe -> SwipeScreen(repo, open, play) { back() }
                     is Screen.Play -> PlayerScreen(repo, remember(s) { s.list.map(repo::fresh) }, s.index) { back() }
                 }
                 }

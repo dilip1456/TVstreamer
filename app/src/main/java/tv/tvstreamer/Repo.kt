@@ -429,6 +429,8 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         store.hidden = hidden
     }
 
+    /** Hides one title everywhere (Show again: Settings, hidden titles). */
+    fun hideTitle(i: Item) { hidden = hidden + "title:${i.key}"; store.hidden = hidden; lib.version++ }
     fun hiddenTitleCount() = hidden.count { it.startsWith("title:") }
     fun unhideAllTitles() { hidden = hidden.filterNot { it.startsWith("title:") }.toSet(); store.hidden = hidden; lib.version++ }
     /** Watched = played to the end (kept in the resume list at 100 %, so it leaves Continue watching). */

@@ -1718,6 +1718,7 @@ fun GridScreen(repo: Repo, cat: Cat, open: (Item) -> Unit, play: (List<Item>, In
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         PillButton("Sort: " + Sorts.label(sort), { sortMenu = true }, size = Ts.HEAD)
                         PillButton("Filter" + (if (filter.active) ": " + filter.label() else ""), { filterOpen = true }, size = Ts.HEAD)
+                        PillButton("Swipe", { Swipe.deck = SwipeDeck(cat.title, cards.map { it.best }); AppChrome.navigate?.invoke(Screen.Swipe(cat.title, Screen.Home)) }, size = Ts.HEAD)
                         // 1.97: Refresh re-reads this category's newest page (once per 10 min, paced like all paging)
                         PillButton("Refresh", { refreshMsg = lib.refreshCat(cat.id) }, size = Ts.HEAD)
                     }
@@ -1841,6 +1842,7 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton("Sort: " + Sorts.label(sort), { sortMenu = true }, Modifier.focusRequester(firstFr), size = Ts.HEAD)
                         PillButton("Filter" + (if (filter.active) ": " + filter.label() else ""), { filterOpen = true }, size = Ts.HEAD)
+                        PillButton("Swipe", { Swipe.deck = SwipeDeck(title, cards.map { it.best }); AppChrome.navigate?.invoke(Screen.Swipe(title, Screen.Home)) }, size = Ts.HEAD)
                     }
                 }
             }

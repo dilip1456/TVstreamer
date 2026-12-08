@@ -102,6 +102,10 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     var savedCatalogsJson: String
         get() = p.getString(SavedCatalogs.PREF, "") ?: ""
         set(v) { p.edit().putString(SavedCatalogs.PREF, v).apply() }
+    /** Titles decided on in Swipe mode (JSON list of keys): never offered again. Plain string pref, so it syncs. */
+    var swipedJson: String
+        get() = p.getString("swiped", "") ?: ""
+        set(v) { p.edit().putString("swiped", v).apply() }
     /** Id of the default watchlist ("" = My List). */
     var watchlistDefault: String
         get() = p.getString(WatchLists.PREF_DEFAULT, "") ?: ""

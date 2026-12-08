@@ -1,0 +1,132 @@
+package tv.tvstreamer
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The titles of the list Swipe was opened from (kept while the player or a detail page is open, so Back returns to the same card). */
+class SwipeDeck(val title: String, val items: List<Item>)
+
+/** Swipe mode: titles you decided on are remembered and never offered again. */
+object Swipe {
+    var deck: SwipeDeck? = null
+    private const val CAP = 20_000
+
+    fun decided(store: Store): Set<String> = runCatching {
+        val a = org.json.JSONArray(store.swipedJson.ifEmpty { "[]" })
+        (0 until a.length()).map { a.getString(it) }.toSet()
+    }.getOrDefault(emptySet())
+
+    fun mark(store: Store, key: String) {
+        val cur = decided(store).toMutableList().also { if (key !in it) it += key }
+        store.swipedJson = org.json.JSONArray(cur.takeLast(CAP)).toString()
+    }
+}
+
+/** Tinder style: right adds the title to My List, left hides it, Play plays it (Back returns here); decided titles are marked. */
+@Composable
+fun SwipeScreen(repo: Repo, open: (Item) -> Unit, play: (List<Item>, Int) -> Unit, back: () -> Unit) {
+    val deck = Swipe.deck
+    if (deck == null) { LaunchedEffect(Unit) { back() }; return }
+    val isTv = rememberIsTv()
+    val scope = rememberCoroutineScope()
+    var done by remember { mutableStateOf(Swipe.decided(repo.store)) }
+    val queue = remember(deck, done, repo.hidden) { deck.items.filter { it.key !in done && "title:${it.key}" !in repo.hidden } }
+    val top = queue.firstOrNull()
+    val offX = remember(top?.key) { Animatable(0f) }
+    val playFr = remember { FocusRequester() }
+    BackHandler { back() }
+    LaunchedEffect(top?.key) { delay(120); runCatching { playFr.requestFocus() } }
+
+    fun decide(like: Boolean) {
+        val t = top ?: return
+        scope.launch {
+            offX.animateTo(if (like) 1400f else -1400f, androidx.compose.animation.core.tween(160))
+            if (like) {
+                if (!repo.isListed(t)) repo.addToList(repo.defaultListId, t)
+                Notice.show("Added to ${repo.defaultList().name}")
+            } else repo.hideTitle(t)
+            Swipe.mark(repo.store, t.key)
+            done = done + t.key
+        }
+    }
+    fun skip() { val t = top ?: return; scope.launch { offX.animateTo(0f); done = done + t.key } }   // decide later: not saved, only leaves this session's deck
+    fun playIt() { val t = top ?: return; if (t.isSeries) open(t) else play(listOf(t), 0) }
+
+    Box(Modifier.fillMaxSize().background(Pal.Bg).padding(horizontal = if (isTv) 48.dp else 14.dp, vertical = 16.dp)) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${deck.title}  ·  ${queue.size} left", color = Pal.Dim, fontSize = Ts.HEAD.sp, maxLines = 1, overflow = TextOverflow.Clip)
+            Spacer(Modifier.height(8.dp))
+            if (top == null) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("You decided on everything here", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        PillButton("Back", { back() }, Modifier.focusRequester(playFr), size = Ts.HEAD, primary = true)
+                    }
+                }
+            } else {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(
+                        Modifier.widthIn(max = if (isTv) 820.dp else 420.dp).fillMaxHeight()
+                            .graphicsLayer { translationX = offX.value; rotationZ = offX.value / 40f }
+                            .pointerInput(top.key) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = { when { offX.value > 260f -> decide(true); offX.value < -260f -> decide(false); else -> scope.launch { offX.animateTo(0f) } } },
+                                    onDragCancel = { scope.launch { offX.animateTo(0f) } }
+                                ) { c, dx -> c.consume(); scope.launch { offX.snapTo(offX.value + dx) } }
+                            }
+                            .clip(RoundedCornerShape(Radii.panel)).background(Pal.Card),
+                        horizontalArrangement = Arrangement.spacedBy(if (isTv) 20.dp else 0.dp)
+                    ) {
+                        if (isTv) Poster(top.img, top.name, Modifier.fillMaxHeight().aspectRatio(2f / 3f), ContentScale.Crop, initialsSize = 40)
+                        Column(Modifier.weight(1f).fillMaxHeight().padding(if (isTv) 20.dp else 0.dp)) {
+                            if (!isTv) Poster(top.img, top.name, Modifier.fillMaxWidth().weight(1f), ContentScale.Crop, initialsSize = 40)
+                            Column(Modifier.padding(if (isTv) 0.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(top.name, color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Clip)
+                                val q = TitleFilters.qualityOf(top)
+                                val meta = listOf(top.year.ifEmpty { top.parsed.year }, top.rating.takeIf { top.ratingNum > 0 }?.let { "★ $it" }, q, top.genre)
+                                    .filterNotNull().filter { it.isNotBlank() }.joinToString("   ·   ")
+                                if (meta.isNotEmpty()) Text(meta, color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Clip)
+                                if (top.desc.isNotEmpty()) Text(top.desc, color = Pal.Desc, fontSize = Ts.SECONDARY.sp, maxLines = if (isTv) 8 else 4, overflow = TextOverflow.Clip)
+                            }
+                        }
+                    }
+                    // Colour hint while dragging
+                    val hint = when { offX.value > 60f -> "ADD" to Pal.Accent; offX.value < -60f -> "HIDE" to Pal.Warn; else -> null }
+                    hint?.let { (t, col) ->
+                        Text(t, color = col, fontSize = 34.sp, fontWeight = FontWeight.Black,
+                            modifier = Modifier.align(if (t == "ADD") Alignment.TopStart else Alignment.TopEnd).padding(24.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PillButton("✕  Hide", { decide(false) }, size = Ts.HEAD)
+                    PillButton("▶  Play", { playIt() }, Modifier.focusRequester(playFr), size = Ts.HEAD, primary = true)
+                    PillButton("Later", { skip() }, size = Ts.HEAD)
+                    PillButton("＋  My List", { decide(true) }, size = Ts.HEAD)
+                }
+                if (!isTv) Text("Swipe right to add, left to hide", color = Pal.Dim, fontSize = Ts.CAPTION.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+}
