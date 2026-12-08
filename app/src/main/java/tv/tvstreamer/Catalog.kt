@@ -235,9 +235,11 @@ fun heroPicks(repo: Repo, mode: String): List<HeroPick> {
 }
 
 /** Language rows for one tab, computed off the main thread. */
-private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>, sort: String): List<Shelf> = withContext(Dispatchers.Default) {
+private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>?, sort: String): List<Shelf> = withContext(Dispatchers.Default) {
     val lib = repo.lib
-    val pool = lib.pool(tab, langs)
+    val pool = lib.pool(tab, langs?.takeIf { it.isNotEmpty() })
+    // No language picked: every language gets its merged catalog, in a shorter form (a language needs 15 titles to get rows)
+    val compact = langs.isNullOrEmpty()
     val byLang = pool.groupBy { lib.itemLang(it) }
     val order = byLang.keys.sortedWith(compareBy<String> { it == Tags.OTHER }.thenByDescending { byLang[it]?.size ?: 0 })
     val out = mutableListOf<Shelf>()
@@ -271,14 +273,14 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
     }
     for (lang in order) {
         val groups = lib.cards(byLang[lang] ?: continue)
-        if (groups.isEmpty()) continue
+        if (groups.isEmpty() || (compact && groups.size < 15)) continue
         val vcount = groups.associate { it.best.key to it.items.size }
         fun shelf(id: String, title: String, gs: List<Group>, genre: String, s: String) {
             if (gs.isEmpty()) return
             out += Shelf("lang:$tab:$lang:$id", title, gs.take(ROW_LIMIT).map { it.best }, "vod", versions = vcount,
                 pool = Screen.Pool(tab, lang, genre, title, s, Screen.Home))
         }
-        val p = if (order.size > 1 || langs.size > 1) "$lang · " else ""
+        val p = if (order.size > 1 || (langs?.size ?: 0) > 1) "$lang · " else ""
         val noun = if (tab == "series") "shows" else "movies"
         // The whole language first (See all opens every title, sortable and filterable), then the curated rows
         shelf("all", "All $lang $noun", lib.sort(groups, Sorts.ADDED), "", Sorts.ADDED)
@@ -292,6 +294,7 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
         shelf("rated", "${p}Top IMDb rated", lib.sort(groups, Sorts.RATING).filter { lib.ratingOf(it.best) > 0 }, "", Sorts.RATING)
         shelf("new", "${p}Latest releases", lib.sort(groups, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "", Sorts.YEAR)
         // Good prints only (no CAM / TS): the newest titles you would actually watch, and the best of those
+        if (compact) continue
         shelf("hd", "${p}Latest releases in HD", lib.sort(groups.filter { it.best.parsed.rank >= 4 }, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "q:hd", Sorts.YEAR)
         shelf("k4", "${p}Latest in 4K", lib.sort(groups.filter { it.best.parsed.rank >= 6 }, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "q:4k", Sorts.YEAR)
         val genres = groups.flatMap { lib.genresOf(it.best) }.groupingBy { it }.eachCount()
@@ -369,7 +372,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     // Movies / Series with languages picked: load those categories in the background
     LaunchedEffect(mode, langs, repo.vodCats.size, repo.showAdult) { if (tabbed) lib.ensure(mode, if (repo.showAdult) (langs ?: emptySet()) else (langs ?: emptySet())) }
     val langShelves by produceState(emptyList<Shelf>(), mode, langs, sort, lib.version, Tmdb.version, repo.vodCats.size, SavedCatalogs.ver) {
-        value = if (tabbed && !langs.isNullOrEmpty()) languageShelves(repo, mode, langs, sort) else emptyList()
+        value = if (tabbed && (!repo.showAdult || !langs.isNullOrEmpty())) languageShelves(repo, mode, langs, sort) else emptyList()
     }
     // Few titles for the picked languages: fetch a few more pages (limited; never for unselected languages)
     LaunchedEffect(mode, langs, lib.version, lib.loading) {
@@ -433,7 +436,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         }
         // Picked languages: one merged catalog per language (English, English Latest, English Collection ... are one list),
         // so the portal's own category rows are left out; a category stays reachable from a title's menu ("Open category")
-        val merged = tabbed && !langs.isNullOrEmpty() && !sensitive && langShelves.isNotEmpty()
+        val merged = tabbed && !sensitive && langShelves.isNotEmpty()
         if (merged) addAll(langShelves)
         (if (merged) emptyList() else cats).forEach { cat ->
             val raw = lib.inCat(cat.id).takeIf { it.isNotEmpty() }?.take(ROW_LIMIT * 2)

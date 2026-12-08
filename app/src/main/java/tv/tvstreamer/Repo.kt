@@ -741,12 +741,24 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         searchCache[ck]?.let { return it }
         if (api.limiter.paused) return emptyList()
         val out = mutableListOf<Item>()
-        for (p in 1..pages) {
-            val pg = runCatching { api.vodPage("*", p, sq) }.getOrNull() ?: break
-            out += pg.items
-            // The first page is saved and reported at once, so results show while the rest still load
-            if (p == 1 && pg.items.isNotEmpty()) { lib.merge(pg.items); onPage?.invoke(p, out.distinctBy { it.key }) }
-            if (pg.items.isEmpty() || p >= pg.pages) break
+        // Some portals answer the all-categories search only for category "*", others only for "0"; a long phrase can also miss
+        // where its longest word does not, so the phrase is tried first, then category 0, then the longest word (filtered here)
+        fun ask(cat: String, s: String, onFirst: Boolean): List<Item> {
+            val got = mutableListOf<Item>()
+            for (p in 1..pages) {
+                val pg = runCatching { api.vodPage(cat, p, s) }.getOrNull() ?: break
+                got += pg.items
+                // The first page is saved and reported at once, so results show while the rest still load
+                if (onFirst && p == 1 && pg.items.isNotEmpty()) { lib.merge(pg.items); onPage?.invoke(p, (out + got).distinctBy { it.key }) }
+                if (pg.items.isEmpty() || p >= pg.pages) break
+            }
+            return got
+        }
+        out += ask("*", sq, true)
+        if (out.isEmpty()) out += ask("0", sq, true)
+        if (out.isEmpty() && hard.size > 1) {
+            val longest = hard.maxByOrNull { it.length }!!
+            out += ask("*", longest, false).filter { i -> val t = i.name.lowercase(); hard.all { it in t } }
         }
         val res = out.distinctBy { it.key }
         searchCache[ck] = res

@@ -302,9 +302,10 @@ fun SearchOverlay(repo: Repo, st: SearchState, open: (Item) -> Unit, play: (List
         val askPerson = few || SearchIndex.query(q).words.size >= 2
         // The saved results stay on screen untouched (so a card you are on never disappears). Only when few saved titles
         // matched, or a name was typed, the portal and the person lookup run side by side and the list updates once, if it changed.
-        if (few || askPerson) {
+        // 2.15.3: the portal is always asked too (not only when few saved titles match), so a title the saved catalog lacks is found
+        run {
             val personD = async(Dispatchers.IO) { if (!askPerson) null else runCatching { People.lookup(q) }.getOrNull() }
-            val fuller = withContext(Dispatchers.IO) { searchAll(repo, q, st.scope, portal = few, person = personD.await()) }
+            val fuller = withContext(Dispatchers.IO) { searchAll(repo, q, st.scope, portal = true, person = personD.await()) }
             fun sig(r: SearchResult?) = r?.let { x -> (x.movies + x.series + (x.person?.groups ?: emptyList())).map { it.best.key } + x.live.map { it.key } }
             if (sig(fuller) != sig(result)) result = fuller
         }
