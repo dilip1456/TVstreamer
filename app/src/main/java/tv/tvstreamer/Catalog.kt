@@ -104,6 +104,49 @@ object ListFocus {
 /** Last rows / hero slides per tab, shown at once when the tab opens again while fresh ones are worked out. */
 private val shelfMemo = java.util.concurrent.ConcurrentHashMap<String, List<Shelf>>()
 private val heroMemo = java.util.concurrent.ConcurrentHashMap<String, List<HeroPick>>()
+
+/**
+ * 2.12: the built rows of each tab are saved, so a cold start shows the last Home at once (no empty screen, no waiting for the
+ * portal) while fresh rows are worked out and swapped in. Only category rows and Continue watching, a few titles each.
+ */
+private object ShelfSnap {
+    private const val PER_ROW = 24
+    private val savedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun file(mode: String) = "shelves_$mode.json"
+
+    fun save(repo: Repo, mode: String, shelves: List<Shelf>) {
+        val now = System.currentTimeMillis()
+        if (now - (savedAt[mode] ?: 0L) < 20_000L) return
+        val keep = shelves.filter { it.pool == null && it.kind == "vod" && it.items.isNotEmpty() && (it.key == "cont" || it.key.startsWith("vod:")) }
+        if (keep.isEmpty()) return
+        savedAt[mode] = now
+        runCatching {
+            val rows = org.json.JSONArray()
+            keep.forEach { sh ->
+                val o = org.json.JSONObject().put("k", sh.key).put("t", sh.title)
+                sh.cat?.let { o.put("ci", it.id).put("ct", it.title).put("cl", it.locked) }
+                val its = sh.items.take(PER_ROW)
+                o.put("it", itemsJson(its))
+                if (sh.progress.isNotEmpty()) o.put("pg", org.json.JSONObject().also { pj -> its.forEach { i -> sh.progress[i.key]?.let { pj.put(i.key, it.toDouble()) } } })
+                rows.put(o)
+            }
+            repo.store.cacheWriteSafe(file(mode), org.json.JSONObject().put("adult", repo.showAdult).put("rows", rows).toString())
+        }
+    }
+
+    fun load(repo: Repo, mode: String): List<Shelf> = runCatching {
+        val o = org.json.JSONObject(repo.store.cacheRead(file(mode)) ?: return emptyList())
+        if (o.optBoolean("adult") != repo.showAdult) return emptyList()
+        val a = o.getJSONArray("rows")
+        (0 until a.length()).map { n ->
+            val r = a.getJSONObject(n)
+            val cat = if (r.has("ci")) Cat(r.getString("ci"), r.optString("ct"), r.optBoolean("cl")) else null
+            val pg = r.optJSONObject("pg")
+            val prog = pg?.keys()?.asSequence()?.associateWith { k -> pg.optDouble(k).toFloat() } ?: emptyMap()
+            Shelf(r.getString("k"), r.optString("t"), r.getJSONArray("it").toItems(), "vod", cat, prog)
+        }.filter { it.items.isNotEmpty() }
+    }.getOrDefault(emptyList())
+}
 private const val GENRE_ROWS = 6
 
 /** Poster width: fixed on TV, from the screen width on phones (about 3.3 posters visible). */
@@ -373,13 +416,18 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     // returning to a tab shows its rows at once and D-pad moves never wait for this
     val rowErrs = repo.rowErrors.toMap()
     val memoKey = "${System.identityHashCode(repo)}|$mode"
-    var shelvesReady by remember(mode) { mutableStateOf(shelfMemo[memoKey] != null) }
+    val snapShelves = remember(mode, showAdult) { shelfMemo[memoKey] ?: ShelfSnap.load(repo, mode).also { if (it.isNotEmpty()) shelfMemo[memoKey] = it } }
+    var shelvesReady by remember(mode) { mutableStateOf(snapShelves.isNotEmpty()) }
     // Channel hide keys (ch:) must not rebuild movie/series rows; only group / VOD hides change the catalog.
     val catalogHideSig = remember(repo.hidden) { repo.hidden.filter { it.startsWith("vod:") || it.startsWith("grp:") }.toSet() }
-    val coreShelves by produceState(shelfMemo[memoKey] ?: emptyList(), mode, cont, recent, langShelves, lib.version, catalogHideSig,
+    val coreShelves by produceState(snapShelves, mode, cont, recent, langShelves, lib.version, catalogHideSig,
         repo.vodCats, repo.vodOrder, repo.favs, repo.userLists, Gemini.enabled, showAdult, homeLangs, langs, rowErrs, repo.liveMode, repo.folders) {
         val built = withContext(Dispatchers.Default) { runCatching { buildShelves() }.getOrNull() }
-        if (built != null) { value = built; shelfMemo[memoKey] = built }
+        if (built != null) {
+            // Nothing built yet (portal still loading) must not wipe the saved rows that are on screen
+            if (built.any { it.items.isNotEmpty() } || value.isEmpty()) { value = built; shelfMemo[memoKey] = built }
+            withContext(Dispatchers.IO) { ShelfSnap.save(repo, mode, built) }
+        }
         shelvesReady = true
     }
     // Splice Suggested for you here so feedback only updates that row (stable key "ai"), not every shelf.
@@ -406,6 +454,14 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
             aiShelf?.let { add(it) }
             addAll(coreShelves.filter { it.key !in skip && it.key !in headIds })
         }
+    }
+    // Posters a screen ahead: the first titles of the first rows, then (after a pause) the next rows, into the disk cache
+    LaunchedEffect(coreShelves) {
+        val rows = coreShelves.filter { it.kind == "vod" }
+        delay(400)
+        Images.prefetch(ctx, rows.take(4).flatMap { r -> r.items.take(10).map { it.img } })
+        delay(2500)
+        Images.prefetch(ctx, rows.drop(4).take(6).flatMap { r -> r.items.take(8).map { it.img } })
     }
     // Home opens on a large hero of the title last watched (Resume), then Continue watching and the rest of the rows.
     // Movies and Series open straight on their rows.

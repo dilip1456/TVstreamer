@@ -372,6 +372,15 @@ object Images {
             .crossfade(true)
             .build().also { loader = it }
     }
+
+    /** 2.12: fetch posters into the disk cache before they scroll into view (not decoded, so no memory or UI cost). */
+    fun prefetch(ctx: Context, urls: List<String>) {
+        val l = get(ctx)
+        urls.asSequence().filter { it.isNotBlank() }.distinct().forEach { u ->
+            l.enqueue(ImageRequest.Builder(ctx.applicationContext).data(u)
+                .memoryCachePolicy(coil.request.CachePolicy.DISABLED).size(coil.size.Size(320, 480)).build())
+        }
+    }
 }
 
 /**

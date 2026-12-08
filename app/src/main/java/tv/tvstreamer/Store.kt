@@ -15,7 +15,7 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     private val dir: File = ctx.filesDir
     /** Where this profile's own files live (Main: the app folder, as before). */
     private val ownDir: File = if (profile == ProfileIds.MAIN) ctx.filesDir else File(ctx.filesDir, "profiles/$profile")
-    private fun fileOf(name: String): File = if (name in OWN_FILES) File(ownDir, name) else File(dir, name)
+    private fun fileOf(name: String): File = if (name in OWN_FILES || name.startsWith("shelves_")) File(ownDir, name) else File(dir, name)
     /** The Google sync belongs to Main (the other profiles stay on this device). */
     val syncAllowed: Boolean get() = profile == ProfileIds.MAIN
 

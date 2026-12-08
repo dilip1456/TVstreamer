@@ -65,6 +65,7 @@ class Library(private val repo: Repo) {
         const val SESSION_PAGES = 150        // hard cap of catalog pages per app session
         const val WINDOW = 120               // newest titles per category held in memory (the rest stays in the database)
         const val FIRST_CATS = 12            // categories whose latest page loads on open
+        const val FIRST_PARALLEL = 3
         const val BODY_RESET_BYTES = 6_000_000L  // a saved catalog bigger than this (old full crawls) is dropped: the latest pages reload in seconds
         const val FAST_PAGES = 1500          // the cap while the person asked to load more / count the catalog
         const val MAX_AGE = 6L * 3600 * 1000   // default; the user's setting wins (see refreshMs)
@@ -627,6 +628,12 @@ class Library(private val repo: Repo) {
         loadingCat = catOf(id)?.title.orEmpty()
         val p = catNext[id] ?: 1
         val pg = page(id, p) ?: return false
+        applyPage(id, p, pg, front)
+        return true
+    }
+
+    /** Merges one fetched page into the catalog (callers that fetch in parallel apply under [applyLock]). */
+    private fun applyPage(id: String, p: Int, pg: Stalker.VodPage, front: Boolean) {
         val (next, add) = CatalogDisk.merge(all, pg.items, front = front)
         if (add.isNotEmpty()) { publish(next, add); appendDisk(add) }
         catNext[id] = p + 1
@@ -634,8 +641,9 @@ class Library(private val repo: Repo) {
         val empty = if (add.isEmpty()) (emptyPages[id] ?: 0) + 1 else 0
         emptyPages[id] = empty
         if (pg.items.isEmpty() || p >= pg.pages || Paging.endAfterEmpty(empty)) catEnd += id
-        return true
     }
+
+    private val applyLock = Mutex()
 
     /** Page 1 of each selected-language category not fetched yet. */
     private suspend fun firstPages(langs: Set<String>) {
@@ -644,7 +652,22 @@ class Library(private val repo: Repo) {
         if (todo.isEmpty()) return
         done = 0; total = todo.size
         try {
-            for (c in todo) { if (!fetchCat(c.id, front = false)) break; done++ }
+            // 2.12: three categories at a time (the portal limiter still spaces the requests; this overlaps the waiting)
+            val gate = kotlinx.coroutines.sync.Semaphore(FIRST_PARALLEL)
+            loading = true
+            coroutineScope {
+                todo.map { c ->
+                    launch {
+                        gate.acquire()
+                        try {
+                            if (c.id in catEnd || repo.api.limiter.paused) return@launch
+                            val p = catNext[c.id] ?: 1
+                            val pg = page(c.id, p) ?: return@launch
+                            applyLock.withLock { applyPage(c.id, p, pg, front = false); done++ }
+                        } finally { gate.release() }
+                    }
+                }.forEach { it.join() }
+            }
         } finally { finishBatch(langs) }
     }
 
