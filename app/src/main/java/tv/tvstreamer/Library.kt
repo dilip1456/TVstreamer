@@ -63,6 +63,7 @@ class Library(private val repo: Repo) {
         const val SWEEP_BUDGET = 40          // ... at most this many pages per app session for search
         const val SWEEP_GAP = 2L * 60 * 1000 // ... and at most one sweep every 2 minutes
         const val SESSION_PAGES = 150        // hard cap of catalog pages per app session
+        const val WINDOW = 120               // newest titles per category held in memory (the rest stays in the database)
         const val FIRST_CATS = 12            // categories whose latest page loads on open
         const val BODY_RESET_BYTES = 6_000_000L  // a saved catalog bigger than this (old full crawls) is dropped: the latest pages reload in seconds
         const val FAST_PAGES = 1500          // the cap while the person asked to load more / count the catalog
@@ -695,41 +696,55 @@ class Library(private val repo: Repo) {
             val metaF = repo.store.cacheFile(META)
             val bodyF = repo.store.cacheFile(BODY)
             val legacy = repo.store.cacheFile(FILE)
-            if (bodyF.exists() && bodyF.length() > BODY_RESET_BYTES) {
-                android.util.Log.w("TVstreamer", "catalog cache too big (${bodyF.length()} bytes): starting light")
-                repo.store.cacheDelete(BODY); repo.store.cacheDelete(META); repo.store.cacheDelete(INDEX)
-                return
-            }
-            var items: List<Item> = emptyList()
             var h: CatalogMeta? = CatalogDisk.readMeta(metaF)
             if (h != null && h.account.isNotEmpty() && h.account != owner) return
-            if (bodyF.exists()) {
-                items = CatalogDisk.readBody(bodyF)
-            } else {
-                val old = CatalogDisk.readLegacy(legacy, owner)
-                if (old != null) {
-                    h = old.first
-                    items = old.second
-                    if (h.account.isNotEmpty() && h.account != owner) return
-                    if (items.isNotEmpty()) {
-                        CatalogDisk.rewriteBody(bodyF, items)
-                        repo.store.cacheDelete(FILE)
-                    }
-                } else {
-                    readOldCache()
-                    if (hasData) writeMeta()
-                    return
+            val d = db()
+            // One-time move of the old catalog files into the database. A huge one (old full crawls) is dropped instead:
+            // the latest pages of the picked categories reload in seconds.
+            if (bodyF.exists() || legacy.exists()) {
+                if (bodyF.exists() && bodyF.length() > BODY_RESET_BYTES) {
+                    android.util.Log.w("TVstreamer", "old catalog too big (${bodyF.length()} bytes): starting light")
+                    h = null; repo.store.cacheDelete(META)
+                } else if (d.count() == 0L) {
+                    var old: List<Item> = emptyList()
+                    if (bodyF.exists()) old = CatalogDisk.readBody(bodyF)
+                    else CatalogDisk.readLegacy(legacy, owner)?.let { h = it.first; old = it.second }
+                    d.insert(old, ::searchWords)
                 }
+                repo.store.cacheDelete(BODY); repo.store.cacheDelete(FILE); repo.store.cacheDelete(INDEX)
             }
+            val items = d.load(WINDOW)
             if (items.isEmpty()) { if (h == null) readOldCache(); return }
-            if (h != null) applyMeta(h)
+            val meta = h
+            if (meta != null) applyMeta(meta)
+            // A category with more saved titles than the window: its pages load again from page 2 (duplicates are ignored)
+            // as you scroll, so nothing is skipped
+            val saved = d.counts()
+            val inMem = items.groupingBy { it.cat }.eachCount()
+            for ((cat, n) in saved) if (n > (inMem[cat] ?: 0)) { catNext[cat]?.let { if (it > 2) catNext[cat] = 2 }; catEnd -= cat }
             publish(items)
-            runCatching {
-                val ix = repo.store.cacheRead(INDEX)?.let { CatalogIndexes.from(org.json.JSONObject(it)) }
-                if (ix != null && ix.byCat.isNotEmpty()) indexes = ix
-            }
         }.onFailure { android.util.Log.w("TVstreamer", "catalog cache read failed", it) }
     }
+
+    @Volatile private var dbOwner = ""
+    @Volatile private var dbRef: CatalogDb? = null
+    /** The account's saved catalog (a database file per account). */
+    private fun db(): CatalogDb = synchronized(this) {
+        if (dbRef == null || dbOwner != owner) {
+            dbRef?.close()
+            dbRef = CatalogDb(repo.store.cacheFile("catalog-" + Integer.toHexString(owner.hashCode()) + ".db"))
+            dbOwner = owner
+        }
+        dbRef!!
+    }
+
+    private fun searchWords(i: Item): String =
+        (SearchIndex.words(i.name) + SearchIndex.words(itemLang(i)) + SearchIndex.words(i.cast) + SearchIndex.words(i.director) +
+            SearchIndex.words(i.year) + (catOf(i.cat)?.let { SearchIndex.words(it.title) } ?: emptyList())).distinct().joinToString(" ")
+
+    /** Saved titles matching every word, including those not held in memory (search uses the whole saved catalog). */
+    fun dbSearch(words: List<String>): List<Item> =
+        runCatching { db().search(words).filter { it.key !in knownKeys } }.getOrDefault(emptyList())
 
     private fun readOldCache() {
         runCatching {
@@ -743,20 +758,14 @@ class Library(private val repo: Repo) {
 
     private fun appendDisk(add: List<Item>) {
         if (add.isEmpty()) return
-        runCatching { CatalogDisk.append(repo.store.cacheFile(BODY), add) }
-            .onFailure { android.util.Log.w("TVstreamer", "catalog append failed", it) }
+        runCatching { db().insert(add, ::searchWords) }
+            .onFailure { android.util.Log.w("TVstreamer", "catalog save failed", it) }
     }
 
     private fun writeMeta() {
         runCatching {
             val meta = CatalogMeta(3, owner, refreshedAt, all.size, catNext.toMap(), catEnd.toSet())
             CatalogDisk.writeMeta(repo.store.cacheFile(META), meta)
-            repo.store.cacheWrite(INDEX, indexes.toJson().toString())
-            val legacy = repo.store.cacheFile(FILE)
-            if (legacy.exists() && !repo.store.cacheFile(BODY).exists()) {
-                CatalogDisk.rewriteBody(repo.store.cacheFile(BODY), all)
-                repo.store.cacheDelete(FILE)
-            }
             repo.store.cacheDelete("lib.json")
         }.onFailure { android.util.Log.w("TVstreamer", "catalog meta write failed", it) }
     }

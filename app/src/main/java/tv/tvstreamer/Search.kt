@@ -117,7 +117,9 @@ fun localVod(repo: Repo, q: String): List<Item> {
     val query = SearchIndex.query(q)
     if (query.empty) return emptyList()
     val catWords = repo.vodCats.associate { it.id to SearchIndex.words(it.title) }
-    return SearchSnapshot.of(repo.lib.everything()).asSequence()
+    // Titles in memory, plus every other saved title the database's full-text index finds
+    val extra = repo.lib.dbSearch(query.words).map { searchEntry(it) }
+    return (SearchSnapshot.of(repo.lib.everything()) + extra).asSequence()
         .mapNotNull { e ->
             val sc = SearchIndex.score(query, e.title, {
                 (e.extra ?: (SearchIndex.words(e.item.name) + SearchIndex.words(e.lang) + SearchIndex.words(e.item.cast) +
