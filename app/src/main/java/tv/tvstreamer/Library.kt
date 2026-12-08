@@ -482,7 +482,24 @@ class Library(private val repo: Repo) {
     }
 
     /** A category grid / row ran out of saved titles: its next page. */
-    fun moreInCat(id: String) { if (id !in catEnd) job("cat:$id") { fetchCat(id, front = false) } }
+    fun moreInCat(id: String) {
+        job("cat:$id") {
+            // 2.12: the saved titles come first (instant, from the database); the portal is asked only when they run out
+            var offset = byCat[id]?.size ?: 0
+            repeat(4) {
+                val rows = runCatching { db().page(id, offset, WINDOW) }.getOrDefault(emptyList())
+                if (rows.isEmpty()) return@repeat
+                offset += rows.size
+                val fresh = rows.filter { it.key !in knownKeys }
+                if (fresh.isNotEmpty()) {
+                    val (next, add) = CatalogDisk.merge(all, fresh, front = false)
+                    if (add.isNotEmpty()) publish(next, add)
+                    return@job
+                }
+            }
+            if (id !in catEnd) fetchCat(id, front = false)
+        }
+    }
     fun catHasMore(id: String): Boolean = id !in catEnd
 
     /** Category page Refresh (1.97): when each category was last refreshed, so repeated presses never pull the portal again. */
@@ -751,7 +768,7 @@ class Library(private val repo: Repo) {
             // as you scroll, so nothing is skipped
             val saved = d.counts()
             val inMem = items.groupingBy { it.cat }.eachCount()
-            for ((cat, n) in saved) if (n > (inMem[cat] ?: 0)) { catNext[cat]?.let { if (it > 2) catNext[cat] = 2 }; catEnd -= cat }
+            for ((cat, n) in saved) if (n > (inMem[cat] ?: 0)) catEnd -= cat   // more saved than held: moreInCat reads them from the database first
             publish(items)
         }.onFailure { android.util.Log.w("TVstreamer", "catalog cache read failed", it) }
     }
@@ -781,7 +798,8 @@ class Library(private val repo: Repo) {
             val missing = marks.filter { it !in knownKeys }
             val items = if (missing.isEmpty()) emptyList() else runCatching { db().byKeys(missing) }.getOrDefault(emptyList())
             markedLoaded = marks.size
-            if (items.isNotEmpty()) work.withLock {
+            // job() already holds the library lock: taking it again here would wait on itself and freeze every later load
+            if (items.isNotEmpty()) {
                 val (next, add) = CatalogDisk.merge(all, items, front = false)
                 if (add.isNotEmpty()) publish(next, add)
             }

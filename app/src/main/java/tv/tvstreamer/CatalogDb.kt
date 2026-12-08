@@ -54,6 +54,15 @@ class CatalogDb(file: File) {
         return out
     }
 
+    /** One category's next [limit] titles after the first [offset] (same newest-first order as [load]). */
+    fun page(cat: String, offset: Int, limit: Int): List<Item> {
+        val out = ArrayList<Item>()
+        db.rawQuery("SELECT j FROM items WHERE cat = ? ORDER BY added DESC, rowid ASC LIMIT ? OFFSET ?", arrayOf(cat, limit.toString(), offset.toString())).use { c ->
+            while (c.moveToNext()) runCatching { out += Item.from(org.json.JSONObject(c.getString(0))) }
+        }
+        return out
+    }
+
     /** The saved titles with these keys (e.g. the ones marked "Parental guide"), memory or not. */
     fun byKeys(keys: Collection<String>): List<Item> {
         val out = ArrayList<Item>()
