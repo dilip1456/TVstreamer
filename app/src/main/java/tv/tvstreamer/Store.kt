@@ -98,6 +98,10 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     var watchlistsJson: String
         get() = p.getString(WatchLists.PREF, "") ?: ""
         set(v) { p.edit().putString(WatchLists.PREF, v).apply() }
+    /** Catalogs saved with filter conditions (see SavedCatalogs). A plain string pref, so it syncs like other settings. */
+    var savedCatalogsJson: String
+        get() = p.getString(SavedCatalogs.PREF, "") ?: ""
+        set(v) { p.edit().putString(SavedCatalogs.PREF, v).apply() }
     /** Id of the default watchlist ("" = My List). */
     var watchlistDefault: String
         get() = p.getString(WatchLists.PREF_DEFAULT, "") ?: ""

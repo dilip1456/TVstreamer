@@ -241,6 +241,15 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>,
     val byLang = pool.groupBy { lib.itemLang(it) }
     val order = byLang.keys.sortedWith(compareBy<String> { it == Tags.OTHER }.thenByDescending { byLang[it]?.size ?: 0 })
     val out = mutableListOf<Shelf>()
+    // Catalogs the user saved (a language plus filter conditions), first
+    run {
+        for (sc in SavedCatalogs.load(repo.store).filter { it.tab == tab }) {
+            val src = lib.cards(lib.pool(tab, if (sc.lang == "*") null else setOf(sc.lang)))
+            val g = src.filter { TitleFilters.keep(lib, it, sc.filter) }
+            if (g.isNotEmpty()) out += Shelf("saved:${sc.id}", sc.name, lib.sort(g, sc.sort).take(ROW_LIMIT).map { it.best }, "vod",
+                versions = g.associate { it.best.key to it.items.size }, pool = Screen.Pool(tab, sc.lang, "saved:${sc.id}", sc.name, sc.sort, Screen.Home))
+        }
+    }
     // Daily and hourly: what the portal added in the last hour and the last 24 hours (rows only when something is new)
     run {
         val nowMs = System.currentTimeMillis()
@@ -359,7 +368,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
 
     // Movies / Series with languages picked: load those categories in the background
     LaunchedEffect(mode, langs, repo.vodCats.size, repo.showAdult) { if (tabbed) lib.ensure(mode, if (repo.showAdult) (langs ?: emptySet()) else (langs ?: emptySet())) }
-    val langShelves by produceState(emptyList<Shelf>(), mode, langs, sort, lib.version, Tmdb.version, repo.vodCats.size) {
+    val langShelves by produceState(emptyList<Shelf>(), mode, langs, sort, lib.version, Tmdb.version, repo.vodCats.size, SavedCatalogs.ver) {
         value = if (tabbed && !langs.isNullOrEmpty()) languageShelves(repo, mode, langs, sort) else emptyList()
     }
     // Few titles for the picked languages: fetch a few more pages (limited; never for unselected languages)
@@ -874,6 +883,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 if (item != null && item.kind == "vod") repo.vodCats.firstOrNull { it.id == item.cat }?.let { c ->
                     add("Open category: ${c.title}" to { menu = null; go(Screen.Grid(c, Screen.Home)) })
                 }
+                if (shelf.key.startsWith("saved:")) add("Remove saved catalog" to { menu = null; SavedCatalogs.remove(repo.store, shelf.key.removePrefix("saved:")) })
                 if (shelf.key == "cont") add("Clear All History" to { menu = null; clearHist = true })
                 if (shelf.key == "ai") add(AiSuggest.REFRESH to { menu = null; scope.launch { Ai.refreshSuggested(repo, force = true) } })
                 if (shelf.key == "fav" || shelf.key.startsWith("wl:")) add("Manage Watchlists" to { menu = null; listPick = WATCHLIST_MANAGER })
@@ -1781,11 +1791,11 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
         value = withContext(Dispatchers.Default) {
             val g = lib.cards(lib.pool(tab, if (lang == "*") null else setOf(lang)))
             // Stable order: new titles are appended, what is on screen stays put (see Paging)
-            Paging.stable(order[0], lib.sort(if (genre.isEmpty()) g else g.filter { lib.matchesGenre(it, genre) }, sort)) { it.key }
+            Paging.stable(order[0], lib.sort(if (genre.isEmpty() || genre.startsWith("saved:")) g else g.filter { lib.matchesGenre(it, genre) }, sort)) { it.key }
                 .also { c -> order[0] = c.map { it.key } }
         }
     }
-    var filter by remember(lang, genre) { mutableStateOf(TitleFilter()) }
+    var filter by remember(lang, genre) { mutableStateOf(if (genre.startsWith("saved:")) SavedCatalogs.find(repo.store, genre.removePrefix("saved:"))?.filter ?: TitleFilter() else TitleFilter()) }
     var filterOpen by remember { mutableStateOf(false) }
     val cards = remember(allCards, filter) { if (!filter.active) allCards else allCards.filter { TitleFilters.keep(lib, it, filter) } }
     var askedAt by remember(lang, genre) { mutableIntStateOf(-1) }
@@ -1840,8 +1850,13 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
             }
         }
         menu?.let { m -> TitleMenu(repo, m, cards.firstOrNull { it.best.key == m.key }?.items?.size ?: 0, open, null, cards.map { it.best.key }, screenKey, { menu = null; filterOpen = true }, filter.label()) { menu = null } }
-        if (filterOpen) FilterDialog(allCards, lib, filter, { filter = it }) { filterOpen = false }
-        if (sortMenu) SortDialog(sort, { sort = it; repo.store.saveSort("pool:$title", it); sortMenu = false; if (it != Sorts.ADDED) lib.more(tab, setOf(lang)) }) { sortMenu = false }
+        if (filterOpen) FilterDialog(allCards, lib, filter, { filter = it }, onSave = { f ->
+            val noun = if (tab == "series") "shows" else "movies"
+            val name = (if (lang == "*") "All $noun" else "$lang $noun") + " · " + f.label()
+            SavedCatalogs.add(repo.store, SavedCatalog("c" + System.currentTimeMillis().toString(36), name, tab, lang, f, sort))
+            Notice.show("Saved as \"$name\". It is a row in $noun now.")
+        }) { filterOpen = false }
+        if (sortMenu) SortDialog(sort, { sort = it; repo.store.saveSort("pool:$title", it); sortMenu = false; if (it != Sorts.ADDED) lib.more(tab, if (lang == "*") emptySet() else setOf(lang)) }) { sortMenu = false }
     }
 }
 
