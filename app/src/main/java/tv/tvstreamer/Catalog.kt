@@ -386,6 +386,16 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         if (mode == "home") {
             if (recent.isNotEmpty()) add(Shelf("recent", "Recent channels", recent, "itv"))
         }
+        // Private mode: one row of everything under parental guide in this tab (locked categories, marked titles, R / MA rated,
+        // adult sounding), whatever languages are picked
+        if (tabbed && sensitive) {
+            val g = lib.cards(lib.pool(mode, null))
+            if (g.isNotEmpty()) {
+                val title = "Parental guide"
+                add(Shelf("priv:$mode", title, lib.sort(g, Sorts.ADDED).take(ROW_LIMIT).map { it.best }, "vod",
+                    versions = g.associate { it.best.key to it.items.size }, pool = Screen.Pool(mode, "*", "", title, Sorts.ADDED, Screen.Home)))
+            }
+        }
         cats.forEach { cat ->
             val raw = lib.inCat(cat.id).takeIf { it.isNotEmpty() }?.take(ROW_LIMIT * 2)
             val items = raw?.filter { wantItem(it) }
@@ -1761,7 +1771,7 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
     val order = remember(lang, genre, sort) { arrayOf(emptyList<String>()) }
     val allCards by produceState(emptyList<Group>(), lang, genre, sort, lib.version, Tmdb.version) {
         value = withContext(Dispatchers.Default) {
-            val g = lib.cards(lib.pool(tab, setOf(lang)))
+            val g = lib.cards(lib.pool(tab, if (lang == "*") null else setOf(lang)))
             // Stable order: new titles are appended, what is on screen stays put (see Paging)
             Paging.stable(order[0], lib.sort(if (genre.isEmpty()) g else g.filter { lib.matchesGenre(it, genre) }, sort)) { it.key }
                 .also { c -> order[0] = c.map { it.key } }
@@ -1787,7 +1797,7 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
     }
     LaunchedEffect(state, cards.size, lib.loading) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (Paging.shouldLoad(last - 1, cards.size, !lib.complete, lib.loading, askedAt)) { askedAt = cards.size; lib.more(tab, setOf(lang)) }
+            if (Paging.shouldLoad(last - 1, cards.size, !lib.complete, lib.loading, askedAt)) { askedAt = cards.size; lib.more(tab, if (lang == "*") emptySet() else setOf(lang)) }
         }
     }
     val firstFr = remember { FocusRequester() }
