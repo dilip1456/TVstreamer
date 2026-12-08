@@ -795,6 +795,10 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                         repo.toggleHideChannel(item); menu = null
                     })
                 }
+                // The title's own category, whichever row it sits in (language rows mix categories)
+                if (item != null && item.kind == "vod") repo.vodCats.firstOrNull { it.id == item.cat }?.let { c ->
+                    add("Open category: ${c.title.take(26)}" to { menu = null; go(Screen.Grid(c, Screen.Home)) })
+                }
                 if (shelf.key == "cont") add("Clear All History" to { menu = null; clearHist = true })
                 if (shelf.key == "ai") add(AiSuggest.REFRESH to { menu = null; scope.launch { Ai.refreshSuggested(repo, force = true) } })
                 if (shelf.key == "fav" || shelf.key.startsWith("wl:")) add("Manage Watchlists" to { menu = null; listPick = WATCHLIST_MANAGER })
@@ -1563,9 +1567,12 @@ fun GridScreen(repo: Repo, cat: Cat, open: (Item) -> Unit, play: (List<Item>, In
     // Same title in several qualities shows once (best version first); sorted on what is loaded so far
     // Stable: titles already on screen keep their place when a page arrives (no jump back / repeats, see Paging)
     val order = remember(cat.id, sort) { arrayOf(emptyList<String>()) }
-    val cards = remember(items, sort, Tmdb.version) {
+    val allCards = remember(items, sort, Tmdb.version) {
         Paging.stable(order[0], repo.lib.sort(repo.lib.cards(items), sort)) { it.best.key }.also { c -> order[0] = c.map { it.best.key } }
     }
+    var filter by remember(cat.id) { mutableStateOf(TitleFilter()) }
+    var filterOpen by remember { mutableStateOf(false) }
+    val cards = remember(allCards, filter) { if (!filter.active) allCards else allCards.filter { TitleFilters.keep(repo.lib, it, filter) } }
     val vcount = remember(cards) { cards.associate { it.best.key to it.items.size } }
     val shownItems = remember(cards) { cards.map { it.best } }
 
@@ -1622,6 +1629,7 @@ fun GridScreen(repo: Repo, cat: Cat, open: (Item) -> Unit, play: (List<Item>, In
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         PillButton("Sort: " + Sorts.label(sort), { sortMenu = true }, size = Ts.HEAD)
+                        PillButton("Filter" + (if (filter.active) ": " + filter.label() else ""), { filterOpen = true }, size = Ts.HEAD)
                         // 1.97: Refresh re-reads this category's newest page (once per 10 min, paced like all paging)
                         PillButton("Refresh", { refreshMsg = lib.refreshCat(cat.id) }, size = Ts.HEAD)
                     }
@@ -1646,7 +1654,8 @@ fun GridScreen(repo: Repo, cat: Cat, open: (Item) -> Unit, play: (List<Item>, In
                 Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(Radii.poster)).shimmer())
             }
         }
-        menu?.let { m -> TitleMenu(repo, m, vcount[m.key] ?: 0, open, { play(listOf(it), 0) }, shownItems.map { it.key }, screenKey) { menu = null } }
+        menu?.let { m -> TitleMenu(repo, m, vcount[m.key] ?: 0, open, { play(listOf(it), 0) }, shownItems.map { it.key }, screenKey, { menu = null; filterOpen = true }, filter.label()) { menu = null } }
+        if (filterOpen) FilterDialog(allCards, repo.lib, filter, { filter = it }) { filterOpen = false }
         if (sortMenu) SortDialog(sort, { sort = it; repo.store.saveSort("grid", it); sortMenu = false }) { sortMenu = false }
     }
 }
@@ -1657,7 +1666,7 @@ fun GridScreen(repo: Repo, cat: Cat, open: (Item) -> Unit, play: (List<Item>, In
  */
 @Composable
 fun TitleMenu(repo: Repo, m: Item, versions: Int, open: (Item) -> Unit, play: ((Item) -> Unit)?,
-              listKeys: List<String> = emptyList(), stayKey: String = "", onClose: () -> Unit) {
+              listKeys: List<String> = emptyList(), stayKey: String = "", onFilter: (() -> Unit)? = null, filterLabel: String = "", onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var pick by remember(m.key) { mutableStateOf(false) }
     if (pick) { WatchlistPicker(repo, m, onClose); return }
@@ -1674,6 +1683,7 @@ fun TitleMenu(repo: Repo, m: Item, versions: Int, open: (Item) -> Unit, play: ((
         }
         if (!m.isSeries) add((if (repo.isWatched(m)) "Mark as Unwatched" else "Mark as Watched") to { repo.setWatched(m, !repo.isWatched(m)); onClose() })
         if (versions > 1) add("Versions: $versions" to { onClose(); open(m) })
+        if (onFilter != null) add("Filter by…" + (if (filterLabel.isNotEmpty()) "  ($filterLabel)" else "") to { onClose(); onFilter() })
         if (m.kind == "vod" && !m.isEpisode()) add(repo.guideLabel(m) to { repo.toggleAdult(m); onClose() })
     }, focusKey = "title" + m.key, onClose = onClose)
 }
@@ -1693,7 +1703,7 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
     var sortMenu by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Item?>(null) }
     val order = remember(lang, genre, sort) { arrayOf(emptyList<String>()) }
-    val cards by produceState(emptyList<Group>(), lang, genre, sort, lib.version, Tmdb.version) {
+    val allCards by produceState(emptyList<Group>(), lang, genre, sort, lib.version, Tmdb.version) {
         value = withContext(Dispatchers.Default) {
             val g = lib.cards(lib.pool(tab, setOf(lang)))
             // Stable order: new titles are appended, what is on screen stays put (see Paging)
@@ -1701,6 +1711,9 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
                 .also { c -> order[0] = c.map { it.key } }
         }
     }
+    var filter by remember(lang, genre) { mutableStateOf(TitleFilter()) }
+    var filterOpen by remember { mutableStateOf(false) }
+    val cards = remember(allCards, filter) { if (!filter.active) allCards else allCards.filter { TitleFilters.keep(lib, it, filter) } }
     var askedAt by remember(lang, genre) { mutableIntStateOf(-1) }
     val screenKey = "pool:$tab:$title"
     val posterW = posterWidth(isTv)
@@ -1737,7 +1750,10 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(title, color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
                     Text("${cards.size} titles" + (if (lib.loading) " · loading more…" else ""), color = Pal.Dim, fontSize = Ts.SECONDARY.sp)
-                    PillButton("Sort: " + Sorts.label(sort), { sortMenu = true }, Modifier.focusRequester(firstFr), size = Ts.HEAD)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton("Sort: " + Sorts.label(sort), { sortMenu = true }, Modifier.focusRequester(firstFr), size = Ts.HEAD)
+                        PillButton("Filter" + (if (filter.active) ": " + filter.label() else ""), { filterOpen = true }, size = Ts.HEAD)
+                    }
                 }
             }
             gridItemsIndexed(cards, key = { _, g -> g.key }) { i, g ->
@@ -1749,7 +1765,8 @@ fun PoolScreen(repo: Repo, tab: String, lang: String, genre: String, title: Stri
                     { open(it) }, { menu = it }, fav = repo.isFav(it), versions = g.items.size) { repo.focusItem(screenKey, k); Keys.focused = it }
             }
         }
-        menu?.let { m -> TitleMenu(repo, m, cards.firstOrNull { it.best.key == m.key }?.items?.size ?: 0, open, null, cards.map { it.best.key }, screenKey) { menu = null } }
+        menu?.let { m -> TitleMenu(repo, m, cards.firstOrNull { it.best.key == m.key }?.items?.size ?: 0, open, null, cards.map { it.best.key }, screenKey, { menu = null; filterOpen = true }, filter.label()) { menu = null } }
+        if (filterOpen) FilterDialog(allCards, lib, filter, { filter = it }) { filterOpen = false }
         if (sortMenu) SortDialog(sort, { sort = it; repo.store.saveSort("pool:$title", it); sortMenu = false; if (it != Sorts.ADDED) lib.more(tab, setOf(lang)) }) { sortMenu = false }
     }
 }
