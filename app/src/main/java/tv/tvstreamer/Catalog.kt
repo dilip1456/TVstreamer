@@ -241,7 +241,7 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>?
     // No language picked: every language gets its merged catalog, in a shorter form (a language needs 15 titles to get rows)
     val compact = langs.isNullOrEmpty()
     val byLang = pool.groupBy { lib.itemLang(it) }
-    val order = byLang.keys.sortedWith(compareBy<String> { it == Tags.OTHER }.thenByDescending { byLang[it]?.size ?: 0 })
+    val order = byLang.keys.sortedWith(compareBy<String> { it == Tags.OTHER }.thenByDescending { byLang[it]?.size ?: 0 }).let { if (compact) it.take(8) else it }
     val out = mutableListOf<Shelf>()
     // Catalogs the user saved (a language plus filter conditions), first
     run {
@@ -283,14 +283,15 @@ private suspend fun languageShelves(repo: Repo, tab: String, langs: Set<String>?
         val p = if (order.size > 1 || (langs?.size ?: 0) > 1) "$lang · " else ""
         val noun = if (tab == "series") "shows" else "movies"
         // The whole language first (See all opens every title, sortable and filterable), then the curated rows
-        shelf("all", "All $lang $noun", lib.sort(groups, Sorts.ADDED), "", Sorts.ADDED)
+        val byAdded = lib.sort(groups, Sorts.ADDED)
+        shelf("all", "All $lang $noun", byAdded, "", Sorts.ADDED)
         // Most watched: what you watched most often, from your history (no row until something was watched)
         run {
             val seen = repo.store.history().groupingBy { lib.groupKey(it) }.eachCount()
             val mine = groups.filter { (seen[lib.groupKey(it.best)] ?: 0) > 0 }.sortedByDescending { seen[lib.groupKey(it.best)] ?: 0 }
             if (mine.isNotEmpty()) out += Shelf("lang:$tab:$lang:watched", "${p}Most watched", mine.take(ROW_LIMIT).map { it.best }, "vod", versions = vcount)
         }
-        shelf("added", "${p}Latest added", lib.sort(groups, Sorts.ADDED), "", Sorts.ADDED)
+        shelf("added", "${p}Latest added", byAdded, "", Sorts.ADDED)
         shelf("rated", "${p}Top IMDb rated", lib.sort(groups, Sorts.RATING).filter { lib.ratingOf(it.best) > 0 }, "", Sorts.RATING)
         shelf("new", "${p}Latest releases", lib.sort(groups, Sorts.YEAR).filter { lib.releaseOf(it.best) > 0 }, "", Sorts.YEAR)
         // Good prints only (no CAM / TS): the newest titles you would actually watch, and the best of those
@@ -371,7 +372,9 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
 
     // Movies / Series with languages picked: load those categories in the background
     LaunchedEffect(mode, langs, repo.vodCats.size, repo.showAdult) { if (tabbed) lib.ensure(mode, if (repo.showAdult) (langs ?: emptySet()) else (langs ?: emptySet())) }
-    val langShelves by produceState(emptyList<Shelf>(), mode, langs, sort, lib.version, Tmdb.version, repo.vodCats.size, SavedCatalogs.ver) {
+    val langShelves by produceState(emptyList<Shelf>(), mode, langs, sort, lib.version, Tmdb.version / 40, repo.vodCats.size, SavedCatalogs.ver) {
+        // Wait a moment first: version bumps arrive in bursts (posters, ratings, background catalog) and each restart cancels this one
+        delay(350)
         value = if (tabbed && (!repo.showAdult || !langs.isNullOrEmpty())) languageShelves(repo, mode, langs, sort) else emptyList()
     }
     // Few titles for the picked languages: fetch a few more pages (limited; never for unselected languages)

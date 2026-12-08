@@ -63,11 +63,11 @@ class Library(private val repo: Repo) {
         const val SWEEP_BUDGET = 40          // ... at most this many pages per app session for search
         const val SWEEP_GAP = 2L * 60 * 1000 // ... and at most one sweep every 2 minutes
         const val SESSION_PAGES = 150        // hard cap of catalog pages per app session
-        const val WINDOW = 250               // newest titles per category held in memory (the rest stays in the database)
+        const val WINDOW = 100               // newest titles per category held in memory (the rest stays in the database)
         const val FIRST_CATS = 12            // categories whose latest page loads on open
         const val FIRST_PARALLEL = 3
         const val WEEK_MS = 7L * 24 * 3600 * 1000      // the database keeps every title added in this window for the picked categories
-        const val MEM_PER_CAT = 300                   // titles per category held in memory while the background crawl runs
+        const val MEM_PER_CAT = 150                   // titles per category held in memory while the background crawl runs
         const val WEEK_PAGES_PER_CAT = 12
         const val WEEK_PAGES_MAX = 160
         const val WEEK_EVERY_MS = 30L * 60 * 1000
@@ -814,7 +814,7 @@ class Library(private val repo: Repo) {
                 repo.store.cacheDelete(BODY); repo.store.cacheDelete(FILE); repo.store.cacheDelete(INDEX)
             }
             // The newest titles of every category, plus everything added in the last week (so filters and rows cover the week)
-            val items = (d.load(WINDOW) + d.since(System.currentTimeMillis() - WEEK_MS)).distinctBy { it.key }
+            val items = (d.load(WINDOW) + d.since(System.currentTimeMillis() - WEEK_MS).take(4000)).distinctBy { it.key }
             if (items.isEmpty()) { if (h == null) readOldCache(); return }
             val meta = h
             if (meta != null) applyMeta(meta)
