@@ -165,9 +165,9 @@ fun CatalogSelectorScreen(repo: Repo, go: (Screen) -> Unit) {
                         onAll = { t, v -> applyChange(t, CatalogTree.Change(if (v) t.keys().filter { !on(it) } else emptyList(), if (v) emptyList() else t.keys().filter { on(it) })) })
                 }
                 else -> Column(Modifier.fillMaxSize()) {
-                    Text(CatalogSelector.langLabel(savedLangs) + "   ·   " +
+                    FitText(CatalogSelector.langLabel(savedLangs) + "   ·   " +
                         CatalogSelector.SECTIONS.joinToString("   ·   ") { s -> "$s ${summary[s].orEmpty().count { on(it.key) }}" },
-                        color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = Pal.Dim, fontSize = Ts.SECONDARY.sp,
                         modifier = Modifier.padding(bottom = 10.dp))
                     val sumTrees = remember(summary, catLang, langOrder) { summary.mapValues { (sec, g) -> treeOf(sec, g) } }
                     Columns(sumTrees, tv, firstFr, summary = true, on = ::on, open = open, openKey = "2|",
@@ -395,9 +395,8 @@ private fun TreeRow(node: CatalogTree.Node, tri: CatalogTree.Tri, open: Boolean,
             if (parent) Text(if (open) "⌄" else "›", color = Pal.PrimaryText, fontSize = Ts.ROW.sp, fontWeight = FontWeight.Bold)
         }
         TriCheck(tri)
-        Text(node.title, color = Pal.Text, fontSize = (if (parent) Ts.HEAD else Ts.SECONDARY).sp,
-            fontWeight = if (parent) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        FitText(node.title, color = Pal.Text, fontSize = (if (parent) Ts.HEAD else Ts.SECONDARY).sp,
+            fontWeight = if (parent) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
         if (sub.isNotEmpty()) Text(sub, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1)
     }
 }
@@ -427,9 +426,8 @@ private fun Tile(title: String, sub: String, on: Boolean, modifier: Modifier, on
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Check(on)
         Column(Modifier.weight(1f)) {
-            Text(title, color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotEmpty()) Text(sub, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText(title, color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+            if (sub.isNotEmpty()) FitText(sub, color = Pal.Dim, fontSize = Ts.CAPTION.sp)
         }
     }
 }

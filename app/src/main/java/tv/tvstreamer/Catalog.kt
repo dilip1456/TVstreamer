@@ -311,8 +311,8 @@ private fun OnNowStrip(repo: Repo, chans: List<Item>, hPad: androidx.compose.ui.
             val left = ((now.stop - minute) / 60_000L).coerceAtLeast(0)
             Row(Modifier.fillMaxWidth().focusCard({ onPlay(i) }, scale = 1.02f, shape = RoundedCornerShape(10.dp)).background(Pal.Surface.copy(alpha = 0.55f))
                 .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(ChannelTitle.pretty(c.name, false), color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
-                Text(now.title, color = Pal.Text2, fontSize = Ts.ROW.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                FitText(ChannelTitle.pretty(c.name, false), color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.widthIn(max = 220.dp))
+                FitText(now.title, color = Pal.Text2, fontSize = Ts.ROW.sp, modifier = Modifier.weight(1f))
                 Text(if (left >= 60) "${left / 60} h ${left % 60} min left" else "$left min left", color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1)
             }
         }
@@ -792,7 +792,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BlueyMark(size = Layout.LOGO_PHONE)
-                Text(loadStatus.replace("\n", "  ·  "), color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                FitText(loadStatus.replace("\n", "  ·  "), color = Pal.Dim, fontSize = Ts.CAPTION.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                 AvatarButton { AppUi.accountMenu = true }
             }
         } else {
@@ -863,7 +863,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 }
                 // The title's own category, whichever row it sits in (language rows mix categories)
                 if (item != null && item.kind == "vod") repo.vodCats.firstOrNull { it.id == item.cat }?.let { c ->
-                    add("Open category: ${c.title.take(26)}" to { menu = null; go(Screen.Grid(c, Screen.Home)) })
+                    add("Open category: ${c.title}" to { menu = null; go(Screen.Grid(c, Screen.Home)) })
                 }
                 if (shelf.key == "cont") add("Clear All History" to { menu = null; clearHist = true })
                 if (shelf.key == "ai") add(AiSuggest.REFRESH to { menu = null; scope.launch { Ai.refreshSuggested(repo, force = true) } })
@@ -981,10 +981,10 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
             top = if (isTv) Layout.floatTop(true) + 8.dp else 18.dp, bottom = if (isTv) 36.dp else 18.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp)) {
                 Text(name, color = Pal.Text, fontSize = if (isTv) 42.sp else Ts.TITLE.sp, fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    letterSpacing = (-0.6).sp, maxLines = 2, overflow = TextOverflow.Clip)
                 MetaLine(item, meta)
                 if (item.desc.isNotEmpty()) Text(item.desc, color = Pal.Desc, fontSize = if (isTv) Ts.ROW.sp else Ts.SECONDARY.sp,
-                    maxLines = if (isTv) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(if (isTv) 0.58f else 1f))
+                    maxLines = if (isTv) 3 else 2, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth(if (isTv) 0.58f else 1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val heroBtnKeys: (Int) -> Modifier = { pos ->
                         Modifier.onPreviewKeyEvent { e ->
@@ -1032,7 +1032,7 @@ fun MetaLine(item: Item, meta: Meta? = null) {
         if (item.isSeries) "Series" else null,
         meta?.genres?.ifEmpty { null } ?: item.genre.ifEmpty { null }
     )
-    if (parts.isNotEmpty()) Text(parts.joinToString("   ·   "), color = Pal.Dim, fontSize = Ts.HEAD.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (parts.isNotEmpty()) FitText(parts.joinToString("   ·   "), color = Pal.Dim, fontSize = Ts.HEAD.sp)
 }
 
 @Composable
@@ -1083,8 +1083,7 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
             // Touch: tapping the row title opens the whole category. TV: the "See all" tile at the row's end does
             // (the title is not a focus stop, so Up / Down between rows needs no extra press)
             val titleTap = if (AppUi.phoneNav && hasSeeAll) Modifier.clip(RoundedCornerShape(Radii.row)).clickable { onSeeAll?.invoke() } else Modifier
-            Text(shelf.title + (if (AppUi.phoneNav && hasSeeAll) "  ›" else ""), color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(titleTap))
+            FitText(shelf.title + (if (AppUi.phoneNav && hasSeeAll) "  ›" else ""), color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false).then(titleTap))
             if (shelf.cat?.locked == true) Text("  🔒", fontSize = Ts.HEAD.sp)
             if (!isTv) {
                 // Phones: "⋮" next to the title opens the row menu (move / hide). TV: Menu (or long-press OK) on any card in
@@ -1155,7 +1154,7 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("See all  ›", color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold)
-                            Text(shelf.title, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            Text(shelf.title, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 2, overflow = TextOverflow.Clip,
                                 modifier = Modifier.padding(horizontal = 8.dp))
                         }
                     }
@@ -1179,13 +1178,13 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
                             modifier = Modifier.padding(horizontal = 12.dp)) {
                             Text("↻", color = Pal.Text, fontSize = Ts.TITLE.sp)
                             Text(if (busy) "Finding new picks…" else AiSuggest.REFRESH, color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                maxLines = 2, overflow = TextOverflow.Clip, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             val note = when {
                                 Ai.lastError.isNotEmpty() && !busy -> Ai.lastError
                                 all -> "You have reviewed every suggestion"
                                 else -> ""
                             }
-                            if (note.isNotEmpty()) Text(note, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            if (note.isNotEmpty()) Text(note, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 3, overflow = TextOverflow.Clip,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
@@ -1256,11 +1255,11 @@ fun PosterCard(raw: Item, width: Dp, progress: Float?, modifier: Modifier, onCli
             // year / rating line was cut off. Explicit line heights, and the box sized in sp so the font scale fits too.
             Column(Modifier.fillMaxWidth().height(CardCaption.tvHeight())) {
                 Text(title, color = if (focused) Pal.Text else Pal.Dim, fontSize = Ts.SECONDARY.sp, lineHeight = CardCaption.TITLE_LH.sp,
-                    fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, minLines = 2, maxLines = 2, overflow = TextOverflow.Clip)
                 if (focused && sub.isNotEmpty()) Text(sub, color = Pal.Dim, fontSize = Ts.CAPTION.sp, lineHeight = CardCaption.SUB_LH.sp, maxLines = 1)
             }
         } else {
-            Text(title, color = Pal.Text2, fontSize = Ts.SECONDARY.sp, lineHeight = CardCaption.TITLE_LH.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Pal.Text2, fontSize = Ts.SECONDARY.sp, lineHeight = CardCaption.TITLE_LH.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Clip)
             if (sub.isNotEmpty()) Text(sub, color = Pal.Dim, fontSize = Ts.CAPTION.sp, lineHeight = CardCaption.SUB_LH.sp, maxLines = 1)
             Spacer(Modifier.height(2.dp))
         }
@@ -1277,7 +1276,7 @@ fun ChannelTile(item: Item, width: Dp, fav: Boolean, modifier: Modifier, onClick
             if (fav) Text("★", color = Pal.Highlight, fontSize = 15.sp, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp))
         }
         Spacer(Modifier.height(6.dp))
-        Text(if (item.kind == "itv") ChannelTitle.pretty(item.name) else item.name, color = Pal.Text2, fontSize = Ts.SECONDARY.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (item.kind == "itv") ChannelTitle.pretty(item.name) else item.name, color = Pal.Text2, fontSize = Ts.SECONDARY.sp, lineHeight = CardCaption.TITLE_LH.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Clip)
     }
 }
 
@@ -1441,11 +1440,11 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
                     if (!isTv) Poster(shownItem.img, name, Modifier.width(116.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(Radii.poster)))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp)) {
                         Text(name, color = Pal.Text, fontSize = if (isTv) 42.sp else Ts.TITLE.sp, fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            letterSpacing = (-0.6).sp, maxLines = 3, overflow = TextOverflow.Clip)
                         MetaLine(shownItem, meta)
                         if (shownItem.desc.isNotEmpty()) Text(shownItem.desc, color = Pal.Desc, fontSize = if (isTv) Ts.ROW.sp else Ts.SECONDARY.sp,
-                            maxLines = if (isTv) 5 else 8, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(if (isTv) 0.7f else 1f))
-                        meta?.cast?.takeIf { it.isNotEmpty() }?.let { Text("Cast: $it", color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            maxLines = if (isTv) 5 else 8, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth(if (isTv) 0.7f else 1f))
+                        meta?.cast?.takeIf { it.isNotEmpty() }?.let { Text("Cast: $it", color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Clip) }
                         if (msg.isNotEmpty()) Text(msg, color = Pal.Warn, fontSize = Ts.HEAD.sp, maxLines = 4)
                         Spacer(Modifier.height(4.dp))
                         FlowRowCompat {
@@ -1542,11 +1541,11 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(title, color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Clip)
                         val sub = listOfNotNull(e.length.ifEmpty { null }, em?.airDate?.ifEmpty { null }).joinToString("  ·  ")
                         if (sub.isNotEmpty()) Text(sub, color = Pal.Dim, fontSize = Ts.CAPTION.sp)
                         val ov = em?.overview?.ifEmpty { null } ?: e.desc.takeIf { it.isNotEmpty() && it != cur.desc }
-                        if (ov != null) Text(ov, color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (ov != null) Text(ov, color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Clip)
                     }
                 }
             }

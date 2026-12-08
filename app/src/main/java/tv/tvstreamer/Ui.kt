@@ -70,7 +70,7 @@ fun Modifier.tv(onClick: () -> Unit, onMenu: (() -> Unit)? = null, onFocus: (() 
 
 @Composable
 fun Label(text: String, size: Int = Ts.ROW, color: Color = Pal.Text, modifier: Modifier = Modifier, maxLines: Int = 1) {
-    Text(text, color = color, fontSize = size.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+    FitText(text, color = color, fontSize = size.sp, maxLines = maxLines, modifier = modifier)
 }
 
 @Composable
@@ -238,4 +238,31 @@ object Ts {
     val ROW_PAD = 6.dp
     val ROW_PAD_TV = 7.dp
     val MENU_PAD = 7.dp
+}
+
+/**
+ * 2.12.3: a label that never ends in "...": same size for every item (no shrinking, so rows stay consistent); a text that
+ * does not fit [maxLines] wraps onto one more line instead of being cut. Poster captions do not use this: they reserve two lines for every card.
+ */
+@Composable
+fun FitText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
+    fontStyle: androidx.compose.ui.text.font.FontStyle? = null,
+    letterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    textAlign: androidx.compose.ui.text.style.TextAlign? = null,
+    maxLines: Int = 1
+) {
+    var extra by androidx.compose.runtime.remember(text, fontSize) { androidx.compose.runtime.mutableStateOf(false) }
+    Text(
+        text, modifier = modifier, color = color, fontSize = fontSize, fontWeight = fontWeight, fontStyle = fontStyle,
+        letterSpacing = letterSpacing, lineHeight = lineHeight, textAlign = textAlign,
+        maxLines = if (extra) maxLines + 1 else maxLines,
+        overflow = TextOverflow.Clip,
+        onTextLayout = { r -> if (r.hasVisualOverflow && !extra) extra = true }
+    )
 }

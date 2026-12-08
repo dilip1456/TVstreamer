@@ -1090,7 +1090,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             ) {
                 Text("Next episode in ${upNextIn}s", color = Color.White, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
                 if (n != null) Text(listOf(n.season, n.name).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.Dim, fontSize = Ts.HEAD.sp,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Clip)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton("Play now", { nextEp?.let { playEpisode(it, finished = true) } }, Modifier.focusRequester(upNextFr), primary = true, icon = Ic.Play)
                     PillButton("Cancel", { upNextCancelled = item.key; touch() })
@@ -1107,11 +1107,11 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Can't play ${if (live) ChannelTitle.pretty(item.name) else item.name}", color = Color.White, fontSize = Ts.ROW.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (skipIn) "Not working · skipping to the next channel…" else
+                    FitText("Can't play ${if (live) ChannelTitle.pretty(item.name) else item.name}", color = Color.White, fontSize = Ts.ROW.sp,
+                        fontWeight = FontWeight.SemiBold)
+                    FitText(if (skipIn) "Not working · skipping to the next channel…" else
                         err.lineSequence().firstOrNull().orEmpty() + if (isTv) (if (live && list.size > 1) "  ·  OK retry  ·  ▲▼ other channel" else "  ·  OK retry") else "",
-                        color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = Pal.Dim, fontSize = Ts.CAPTION.sp)
                 }
                 if (!isTv) {
                     PillButton("Retry", { autoRetries = 0; linkFrom = 0; attempt++ }, size = Ts.SECONDARY)
@@ -1264,7 +1264,7 @@ fun ChoiceDialog(title: String, opts: List<Pair<String, () -> Unit>>, focusKey: 
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(title, color = Pal.Text2, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            Text(title, color = Pal.Text2, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Clip,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp).then(if (opts.isEmpty()) Modifier.focusRequester(first).focusable() else Modifier))
             Spacer(Modifier.height(2.dp))
             LazyColumn(Modifier.weight(1f, fill = false).onPreviewKeyEvent { e ->
@@ -1308,8 +1308,8 @@ fun MenuEntry(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                 val ic = menuIcon(label)
                 if (ic != null) androidx.compose.material3.Icon(ic, null, tint = tint, modifier = Modifier.size(18.dp)) else Spacer(Modifier.size(18.dp))
             }
-            Text(label, color = tint, fontSize = Ts.HEAD.sp,
-                fontWeight = if (f) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText(label, color = tint, fontSize = Ts.HEAD.sp,
+                fontWeight = if (f) FontWeight.SemiBold else FontWeight.Medium)
         }
     }
 }
@@ -1425,8 +1425,8 @@ private fun Controls(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)
         ) {
             Column(Modifier.weight(1f)) {
-                Text((if (live && item.num > 0) "${item.num}  " else "") + (if (live) ChannelTitle.pretty(item.name) else item.name), color = Color.White,
-                    fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FitText((if (live && item.num > 0) "${item.num}  " else "") + (if (live) ChannelTitle.pretty(item.name) else item.name), color = Color.White,
+                    fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
                 val sub = listOfNotNull(
                     item.season.ifEmpty { null },
                     if (list.size > 1) "${idx + 1} / ${list.size}" else null
@@ -1526,8 +1526,8 @@ private fun TvControls(
                 .padding(start = 48.dp, end = 48.dp, top = 48.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text((if (live && item.num > 0) "${item.num}  " else "") + (if (live) ChannelTitle.pretty(item.name) else item.name), color = Color.White,
-                fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText((if (live && item.num > 0) "${item.num}  " else "") + (if (live) ChannelTitle.pretty(item.name) else item.name), color = Color.White,
+                fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
             val sub = listOfNotNull(
                 item.season.ifEmpty { null },
                 if (list.size > 1) "${idx + 1} / ${list.size}" else null

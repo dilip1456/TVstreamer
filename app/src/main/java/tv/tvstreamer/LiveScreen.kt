@@ -460,10 +460,9 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Layout.S)
                 ) {
-                    androidx.compose.material3.Text(c.label, color = if (f) Pal.OnFocusPill else if (selectedCat) Pal.PrimaryText else Pal.Text,
+                    FitText(c.label, color = if (f) Pal.OnFocusPill else if (selectedCat) Pal.PrimaryText else Pal.Text,
                         fontSize = if (c.depth == 0) Ts.HEAD.sp else Ts.SECONDARY.sp,
                         fontWeight = if (selectedCat || f) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
                     if (c.key != LivePane.SEARCH) Label("${c.count}", Ts.CAPTION, Pal.Dim)
                     Spacer(Modifier.weight(1f))
@@ -773,9 +772,8 @@ private fun ChannelRow(repo: Repo, ch: Item, on: Boolean, browseAll: Boolean, pl
                 else Label(ChannelTitle.initials(name), Ts.CAPTION, Pal.PrimaryText)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                androidx.compose.material3.Text(name, color = if (f) Pal.OnFocusPill else if (playing) Pal.PrimaryText else Pal.Text, fontSize = Ts.ROW.sp,
-                    fontWeight = if (f || playing) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                FitText(name, color = if (f) Pal.OnFocusPill else if (playing) Pal.PrimaryText else Pal.Text, fontSize = Ts.ROW.sp,
+                    fontWeight = if (f || playing) FontWeight.SemiBold else FontWeight.Medium)
                 // Two guide lines always take their space (placeholder until the guide arrives), so rows never resize
                 when {
                     nowTitle != null -> Label(nowTitle, Ts.SECONDARY, Pal.Dim, maxLines = 1)

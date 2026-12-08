@@ -47,7 +47,7 @@ fun NoticeHost(modifier: Modifier = Modifier) {
         enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
         Box(Modifier.padding(horizontal = 24.dp, vertical = 28.dp).widthIn(max = 560.dp).clip(RoundedCornerShape(14.dp))
             .background(Pal.Surface.copy(alpha = 0.97f)).padding(horizontal = 18.dp, vertical = 12.dp)) {
-            Text(t, color = Pal.Text, fontSize = Ts.SECONDARY.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(t, color = Pal.Text, fontSize = Ts.SECONDARY.sp, maxLines = 4, overflow = TextOverflow.Clip)
         }
     }
 }

@@ -326,9 +326,8 @@ fun PillButton(
         androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
             if (icon != null) androidx.compose.material3.Icon(icon, null, tint = fg, modifier = Modifier.size((size + 4).dp))
-            Text(text, color = fg, fontSize = size.sp,
-                fontWeight = if (primary || selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
+            FitText(text, color = fg, fontSize = size.sp,
+                fontWeight = if (primary || selected) FontWeight.Bold else FontWeight.Medium)
         }
     }
 }

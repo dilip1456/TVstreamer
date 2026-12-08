@@ -123,9 +123,8 @@ fun SettingRow(title: String, value: String = "", modifier: Modifier = Modifier,
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, color = fg, fontSize = Ts.ROW.sp, fontWeight = if (f || selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (value.isNotEmpty()) Text(value, color = vg, fontSize = Ts.SECONDARY.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        FitText(title, color = fg, fontSize = Ts.ROW.sp, fontWeight = if (f || selected) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.weight(1f))
+        if (value.isNotEmpty()) FitText(value, color = vg, fontSize = Ts.SECONDARY.sp,
             modifier = Modifier.widthIn(max = 320.dp))
     }
 }
@@ -201,7 +200,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                     SettingRow(L.SYNC_NOW, if (Cloud.busy) "Syncing…" else Cloud.status.ifEmpty { "Signed in" } + syncAgo()) { Cloud.syncNow() }
                     SettingRow(L.SIGN_OUT) { Cloud.signOut(); note = "Signed out. Data on this device is kept." }
                 } else SettingRow(L.SIGN_IN, "Sync your TV and phone") { go(Screen.Account) }
-                if (Cloud.error.isNotEmpty()) Text(Cloud.error, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (Cloud.error.isNotEmpty()) Text(Cloud.error, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 3, overflow = TextOverflow.Clip)
             }
             SettingsNav.Sec.PORTAL -> if (!ready) Label("Loading…", Ts.SECONDARY, Pal.Dim) else {
                 Box(first) { SettingField(L.PORTAL_URL, portal) { portal = it } }
@@ -341,7 +340,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(which.title, color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp))
-            if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Clip)
             Detail(which, Modifier.focusRequester(detailFr))
             Spacer(Modifier.height(40.dp))
         }
@@ -354,7 +353,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
             Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Common settings", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
-                if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Clip)
                 Detail(SettingsNav.Sec.SHARED, Modifier.focusRequester(detailFr))
                 Spacer(Modifier.height(40.dp))
             }
@@ -380,11 +379,11 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                     Avatar(52.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(if (Cloud.signedIn) Cloud.name.ifEmpty { "Google account" } else "Not signed in", color = Pal.Text, fontSize = Ts.ROW.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (Cloud.signedIn) Cloud.email else "Sign in to sync your TV and phone", color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        FitText(if (Cloud.signedIn) Cloud.name.ifEmpty { "Google account" } else "Not signed in", color = Pal.Text, fontSize = Ts.ROW.sp)
+                        FitText(if (Cloud.signedIn) Cloud.email else "Sign in to sync your TV and phone", color = Pal.Dim, fontSize = Ts.SECONDARY.sp)
                     }
                 }
-                if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (statusText.isNotEmpty()) Text(statusText, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 2, overflow = TextOverflow.Clip)
                 SettingsNav.ALL.forEach { x -> SettingRow(x.title) { sec = x; note = "" } }
             } else DetailPane(cur, Modifier.fillMaxSize().padding(16.dp))
         }

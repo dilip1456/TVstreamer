@@ -11,8 +11,8 @@ object CardCaption {
     /** Line heights in sp (Material's default body style is 24 sp whatever the font size). */
     const val TITLE_LH = 17
     const val SUB_LH = 15
-    /** Room for both lines plus a little slack for descenders, in sp. */
-    const val TV_SP = TITLE_LH + SUB_LH + 4
+    /** Room for a two line title and the sub line plus a little slack for descenders, in sp. */
+    const val TV_SP = TITLE_LH * 2 + SUB_LH + 4
 
     /** TV caption box: fixed (focus never re-lays out the row), sized in sp so a bigger system font still fits. */
     @Composable

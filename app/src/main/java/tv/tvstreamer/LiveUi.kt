@@ -57,14 +57,14 @@ fun NowNext(repo: Repo, ch: Item, modifier: Modifier = Modifier) {
     val next = Epg.next(progs, t)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (now != null) {
-            Text(now.title, color = Color.White, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitText(now.title, color = Color.White, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(hhmm(now.start), color = Pal.Dim, fontSize = Ts.CAPTION.sp)
                 ProgressLine(now.progress(t), Modifier.weight(1f))
                 Text(hhmm(now.stop), color = Pal.Dim, fontSize = Ts.CAPTION.sp)
             }
         }
-        if (next != null) Text("Next  ${hhmm(next.start)}  ${next.title}", color = Pal.Dim, fontSize = Ts.SECONDARY.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (next != null) FitText("Next  ${hhmm(next.start)}  ${next.title}", color = Pal.Dim, fontSize = Ts.SECONDARY.sp)
     }
 }
 
@@ -103,7 +103,7 @@ fun ChannelPanel(repo: Repo, list: List<Item>, playing: Int, title: String = "Ch
     }
     PopupFrame(onClose, alignment = Alignment.CenterStart, scrim = Color(0x26000000)) {
         Column(Modifier.padding(horizontal = 20.dp).fillMaxHeight(0.84f).width(360.dp).glassSurface(RoundedCornerShape(Radii.panel)).padding(vertical = 14.dp)) {
-            Text(title, color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp))
+            FitText(title, color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp))
             Text("OK play · ◀ ▶ later shows", color = Pal.Dim, fontSize = Ts.CAPTION.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
             LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(list, key = { _, c -> c.key }) { i, raw ->
@@ -137,8 +137,8 @@ fun ChannelPanel(repo: Repo, list: List<Item>, playing: Int, title: String = "Ch
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (ch.num > 0) Text("${ch.num}", color = Pal.Dim, fontSize = Ts.CAPTION.sp, modifier = Modifier.widthIn(min = 34.dp))
-                            Text(ChannelTitle.pretty(ch.name), color = if (i == playing) Pal.PrimaryText else Pal.Text, fontSize = Ts.HEAD.sp,
-                                fontWeight = if (f) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            FitText(ChannelTitle.pretty(ch.name), color = if (i == playing) Pal.PrimaryText else Pal.Text, fontSize = Ts.HEAD.sp,
+                                fontWeight = if (f) FontWeight.SemiBold else FontWeight.Normal,
                                 modifier = Modifier.weight(1f))
                             if (i == playing) Text("Playing", color = Pal.PrimaryText, fontSize = Ts.CAPTION.sp, fontWeight = FontWeight.Bold)
                         }
@@ -146,7 +146,7 @@ fun ChannelPanel(repo: Repo, list: List<Item>, playing: Int, title: String = "Ch
                             val on = shown.isOn(t)
                             val label = (if (on) "Now" else hhmm(shown.start)) + "  " + shown.title +
                                 (if (!on && repo.hasReminder(ch, shown)) "  ⏰" else "")
-                            Text(label, color = if (f) Pal.Text else Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            FitText(label, color = if (f) Pal.Text else Pal.Dim, fontSize = Ts.CAPTION.sp)
                             if (on) ProgressLine(shown.progress(t), Modifier.fillMaxWidth().padding(top = 4.dp))
                             if (f && step > 0) Text(if (repo.hasReminder(ch, shown)) "OK: remove reminder" else "OK: remind me",
                                 color = Pal.PrimaryText, fontSize = Ts.CAPTION.sp)
@@ -364,8 +364,7 @@ fun GuidePanel(repo: Repo, ch: Item, onClose: () -> Unit) {
     LaunchedEffect(progs.isNotEmpty()) { delay(80); runCatching { first.requestFocus() } }
     PopupFrame(onClose, alignment = Alignment.CenterEnd, scrim = Color(0x26000000)) {
         Column(Modifier.padding(horizontal = 20.dp).fillMaxHeight(0.84f).width(380.dp).glassSurface(RoundedCornerShape(Radii.panel)).padding(vertical = 14.dp)) {
-            Text(ChannelTitle.pretty(ch.name), color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp))
+            FitText(ChannelTitle.pretty(ch.name), color = Pal.Text, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 18.dp))
             Text("Schedule  ·  OK on a later show: remind me", color = Pal.Dim, fontSize = Ts.CAPTION.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
             if (progs.isEmpty()) {
                 Text(if (loaded) "No schedule for this channel." else "Loading the schedule…", color = Pal.Dim, fontSize = Ts.ROW.sp,
@@ -392,8 +391,7 @@ fun GuidePanel(repo: Repo, ch: Item, onClose: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(if (on) "NOW" else hhmm(p.start), color = if (on) Pal.PrimaryText else Pal.Dim, fontSize = Ts.CAPTION.sp,
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.widthIn(min = 56.dp))
-                            Text(p.title, color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = if (f || on) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            FitText(p.title, color = Pal.Text, fontSize = Ts.HEAD.sp, fontWeight = if (f || on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
                             if (reminded) Text("⏰", fontSize = Ts.CAPTION.sp)
                         }
                         if (on) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -402,7 +400,7 @@ fun GuidePanel(repo: Repo, ch: Item, onClose: () -> Unit) {
                             ProgressLine(p.progress(t), Modifier.weight(1f))
                             Text(hhmm(p.stop), color = Pal.Dim, fontSize = Ts.CAPTION.sp)
                         }
-                        if (f && p.desc.isNotBlank()) Text(p.desc, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        if (f && p.desc.isNotBlank()) Text(p.desc, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 3, overflow = TextOverflow.Clip,
                             modifier = Modifier.padding(top = 4.dp))
                         if (f && !on) Text(if (reminded) "OK: remove reminder" else "OK: remind me", color = Pal.PrimaryText, fontSize = Ts.CAPTION.sp)
                     }
@@ -432,21 +430,18 @@ fun LiveInfoBar(repo: Repo, ch: Item, pos: Int, count: Int, isTv: Boolean, modif
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ch.num > 0) Text("${ch.num}", color = Pal.PrimaryText, fontSize = Ts.HEAD.sp, fontWeight = FontWeight.Bold)
-            Text(ChannelTitle.pretty(ch.name), color = Color.White, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (isTv) Modifier.widthIn(max = 260.dp) else Modifier.weight(1f))
+            FitText(ChannelTitle.pretty(ch.name), color = Color.White, fontSize = Ts.ROW.sp, fontWeight = FontWeight.SemiBold, modifier = if (isTv) Modifier.widthIn(max = 260.dp) else Modifier.weight(1f))
             if (isTv) {
-                Text(now?.title ?: if (entry == null) "Loading guide…" else "No guide", color = if (now != null) Color.White else Pal.Dim,
-                    fontSize = Ts.HEAD.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (next != null) Text("Next ${hhmm(next.start)}  ${next.title}", color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 340.dp))
+                FitText(now?.title ?: if (entry == null) "Loading guide…" else "No guide", color = if (now != null) Color.White else Pal.Dim,
+                    fontSize = Ts.HEAD.sp, modifier = Modifier.weight(1f))
+                if (next != null) FitText("Next ${hhmm(next.start)}  ${next.title}", color = Pal.Dim, fontSize = Ts.CAPTION.sp, modifier = Modifier.widthIn(max = 340.dp))
             }
             if (count > 1 && isTv) Text("${pos + 1}/$count", color = Pal.Dim, fontSize = Ts.CAPTION.sp)
         }
         if (!isTv) {
-            Text(now?.title ?: if (entry == null) "Loading guide…" else "No guide", color = if (now != null) Color.White else Pal.Dim,
-                fontSize = Ts.SECONDARY.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (next != null) Text("Next ${hhmm(next.start)}  ${next.title}", color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
+            FitText(now?.title ?: if (entry == null) "Loading guide…" else "No guide", color = if (now != null) Color.White else Pal.Dim,
+                fontSize = Ts.SECONDARY.sp)
+            if (next != null) FitText("Next ${hhmm(next.start)}  ${next.title}", color = Pal.Dim, fontSize = Ts.CAPTION.sp)
         }
         if (now != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(hhmm(now.start), color = Pal.Dim, fontSize = Ts.CAPTION.sp)
@@ -456,11 +451,11 @@ fun LiveInfoBar(repo: Repo, ch: Item, pos: Int, count: Int, isTv: Boolean, modif
         // OK on the remote: more about the channel (group, what the programme is about, what is on next)
         if (more) {
             val group = repo.liveCats.firstOrNull { it.id == ch.cat }?.title.orEmpty()
-            if (group.isNotBlank()) Text(group, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (group.isNotBlank()) FitText(group, color = Pal.Dim, fontSize = Ts.CAPTION.sp)
             val about = now?.desc.orEmpty().trim()
-            if (about.isNotEmpty()) Text(about, color = Color.White.copy(alpha = 0.85f), fontSize = Ts.SECONDARY.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (about.isNotEmpty()) Text(about, color = Color.White.copy(alpha = 0.85f), fontSize = Ts.SECONDARY.sp, maxLines = 3, overflow = TextOverflow.Clip)
             Epg.upcoming(entry?.progs, t).filter { it !== now }.take(3).forEach {
-                Text("${hhmm(it.start)}  ${it.title}", color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                FitText("${hhmm(it.start)}  ${it.title}", color = Pal.Dim, fontSize = Ts.CAPTION.sp)
             }
             if (about.isEmpty() && now == null) Text("No guide details for this channel", color = Pal.Dim, fontSize = Ts.CAPTION.sp)
         }
