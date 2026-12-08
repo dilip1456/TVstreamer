@@ -63,6 +63,8 @@ class Library(private val repo: Repo) {
         const val SWEEP_BUDGET = 40          // ... at most this many pages per app session for search
         const val SWEEP_GAP = 2L * 60 * 1000 // ... and at most one sweep every 2 minutes
         const val SESSION_PAGES = 150        // hard cap of catalog pages per app session
+        const val FIRST_CATS = 12            // categories whose latest page loads on open
+        const val BODY_RESET_BYTES = 6_000_000L  // a saved catalog bigger than this (old full crawls) is dropped: the latest pages reload in seconds
         const val FAST_PAGES = 1500          // the cap while the person asked to load more / count the catalog
         const val MAX_AGE = 6L * 3600 * 1000   // default; the user's setting wins (see refreshMs)
         const val FILE = "catalog.jsonl"       // v2 single-file format, still read on upgrade
@@ -276,6 +278,8 @@ class Library(private val repo: Repo) {
         indexKick()
         // Private mode: its categories may never have been fetched (the saved catalog came from normal mode), so they come first
         val missing = repo.showAdult && wantedCats(langsAll()).any { !catNext.containsKey(it.id) }
+        // A newly picked language: its categories' latest pages load now (only those), not the whole catalog
+        if (all.isNotEmpty() && !langs.isNullOrEmpty() && wantedCats(langs).any { !catNext.containsKey(it.id) }) job("pick") { firstPages(langs) }
         // Don't bulk-request if we already have content for this tab
         if (all.isNotEmpty() && !force && !missing) return
         if ((!langs.isNullOrEmpty() || repo.showAdult) && (!isFresh() || missing)) job("first") { firstPages(langsAll()) }
@@ -408,7 +412,9 @@ class Library(private val repo: Repo) {
     }
 
     fun indexKick() {
-        if (stopped || repo.store.portal.isBlank() || indexJob?.isActive == true) return
+        // Light mode: nothing is crawled on its own. Only the pages the person opens, the latest ones of the picked
+        // categories, and the explicit "Load more titles in background" / "Count the whole catalog" actions load more.
+        if (!fast || stopped || repo.store.portal.isBlank() || indexJob?.isActive == true) return
         indexJob = scope.launch {
             delay(20_000)   // let start-up and the first screen settle (a TV box is slow while it draws the first screens)
             if (!diskLoaded || repo.vodCats.isEmpty() || langsAll().isEmpty()) return@launch
@@ -625,7 +631,8 @@ class Library(private val repo: Repo) {
 
     /** Page 1 of each selected-language category not fetched yet. */
     private suspend fun firstPages(langs: Set<String>) {
-        val todo = wantedCats(langs).filter { !catNext.containsKey(it.id) }
+        // Latest page of the first few categories now; the rest as they are opened (see fewResults / morePages)
+        val todo = wantedCats(langs).filter { !catNext.containsKey(it.id) }.take(FIRST_CATS)
         if (todo.isEmpty()) return
         done = 0; total = todo.size
         try {
@@ -648,7 +655,7 @@ class Library(private val repo: Repo) {
 
     /** Daily / manual refresh: page 1 of the selected categories already fetched; new titles go in front. */
     private suspend fun newest() {
-        val cats = wantedCats(langsAll()).filter { catNext.containsKey(it.id) }
+        val cats = wantedCats(langsAll()).filter { catNext.containsKey(it.id) }.take(FIRST_CATS)
         if (cats.isEmpty()) return
         done = 0; total = cats.size
         var ok = false
@@ -688,6 +695,11 @@ class Library(private val repo: Repo) {
             val metaF = repo.store.cacheFile(META)
             val bodyF = repo.store.cacheFile(BODY)
             val legacy = repo.store.cacheFile(FILE)
+            if (bodyF.exists() && bodyF.length() > BODY_RESET_BYTES) {
+                android.util.Log.w("TVstreamer", "catalog cache too big (${bodyF.length()} bytes): starting light")
+                repo.store.cacheDelete(BODY); repo.store.cacheDelete(META); repo.store.cacheDelete(INDEX)
+                return
+            }
             var items: List<Item> = emptyList()
             var h: CatalogMeta? = CatalogDisk.readMeta(metaF)
             if (h != null && h.account.isNotEmpty() && h.account != owner) return
