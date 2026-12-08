@@ -16,7 +16,10 @@ object AdultContent {
     /** What the normal lists hide: locked, flagged by the portal, or moved to adult mode (unless the owner removed it). */
     fun hard(i: Item, catLocked: Boolean): Boolean = i.key !in off && (i.isAdult || catLocked)
     /** What Private mode lists: the above, plus titles rated R / NC-17 / TV-MA and titles that sound adult. */
-    fun priv(i: Item, catLocked: Boolean): Boolean = hard(i, catLocked) || (i.key !in off && (Certs.adult(i) || suggestive(i.name)))
+    fun priv(i: Item, catLocked: Boolean): Boolean = hard(i, catLocked) || (i.key !in off && (Certs.adult(i) || (suggestive(i.name) && !ratedSafe(i))))
+
+    /** A title whose age rating is known and is not R / NC-17 / TV-MA: a sexy sounding name alone never puts it in Private. */
+    private fun ratedSafe(i: Item): Boolean { val c = Certs.certOf(i); return c.isNotEmpty() && !Certs.isAdultCert(c) }
 
     private val CAT_WORDS = Regex("""\b(adult|adults|xxx|porn|erotic|erotica|sex|18\+|\+18)\b""", RegexOption.IGNORE_CASE)
     private val GENRE_WORDS = Regex("""\b(adult|xxx|porn|erotic|erotica|18\+)\b""", RegexOption.IGNORE_CASE)
@@ -25,7 +28,7 @@ object AdultContent {
     fun titleAdult(title: String): Boolean = CAT_WORDS.containsMatchIn(title)
 
     private val SUGGESTIVE = Regex(
-        """\b(erotic\w*|sexy|sexual\w*|sex tape|sex education|nude|nudes|naked|porn\w*|xxx|seduc\w*|seduction|lust\w*|desire|desires|fetish\w*|stripper\w*|escort\w*|playboy|uncensored|uncut|kamasutra|kama sutra|18\+|adults? only|hentai|orgy|mistress|affair|forbidden love|temptation|intimate)\b""",
+        """\b(erotic\w*|sexy|sexual\w*|sex tape|sex education|nude|nudes|naked|porn\w*|xxx|seduc\w*|seduction|lust\w*|desire|desires|fetish\w*|stripper\w*|escort\w*|playboy|uncensored|uncut|kamasutra|kama sutra|18\+|adults? only|hentai|orgy|mistress|forbidden love)\b""",
         RegexOption.IGNORE_CASE)
 
     /** A title whose name sounds adult. Only used to list it in Private mode as well; it never hides it from the normal lists. */

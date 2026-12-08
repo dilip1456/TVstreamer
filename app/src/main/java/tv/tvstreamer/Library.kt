@@ -63,10 +63,11 @@ class Library(private val repo: Repo) {
         const val SWEEP_BUDGET = 40          // ... at most this many pages per app session for search
         const val SWEEP_GAP = 2L * 60 * 1000 // ... and at most one sweep every 2 minutes
         const val SESSION_PAGES = 150        // hard cap of catalog pages per app session
-        const val WINDOW = 120               // newest titles per category held in memory (the rest stays in the database)
+        const val WINDOW = 250               // newest titles per category held in memory (the rest stays in the database)
         const val FIRST_CATS = 12            // categories whose latest page loads on open
         const val FIRST_PARALLEL = 3
         const val WEEK_MS = 7L * 24 * 3600 * 1000      // the database keeps every title added in this window for the picked categories
+        const val MEM_PER_CAT = 300                   // titles per category held in memory while the background crawl runs
         const val WEEK_PAGES_PER_CAT = 12
         const val WEEK_PAGES_MAX = 160
         const val WEEK_EVERY_MS = 30L * 60 * 1000
@@ -466,7 +467,9 @@ class Library(private val repo: Repo) {
     fun indexKick() {
         // Light mode: nothing is crawled on its own. Only the pages the person opens, the latest ones of the picked
         // categories, and the explicit "Load more titles in background" / "Count the whole catalog" actions load more.
-        if (!fast || stopped || repo.store.portal.isBlank() || indexJob?.isActive == true) return
+        // 2.13.4: the saved catalog grows quietly in the background (idle only: nothing plays, Live TV not open or loading,
+        // a page every 1.5 to 3.5 s, 400 pages a day), so filters and rows have a large list to work from
+        if (stopped || repo.store.portal.isBlank() || indexJob?.isActive == true) return
         indexJob = scope.launch {
             delay(20_000)   // let start-up and the first screen settle (a TV box is slow while it draws the first screens)
             if (!diskLoaded || repo.vodCats.isEmpty() || langsAll().isEmpty()) return@launch
@@ -480,11 +483,15 @@ class Library(private val repo: Repo) {
                     fetch = { c, p -> work.withLock { if (stopped || repo.playing) null else page(c, p) } },
                     save = { _, items ->
                         work.withLock {
-                            val (next, add) = CatalogDisk.merge(all, items, front = false)
+                            // Memory keeps a window per category plus the last week; the rest of what is crawled goes to the database only
+                            val cutoff = System.currentTimeMillis() - WEEK_MS
+                            val (inMem, dbOnly) = items.partition { (byCat[it.cat]?.size ?: 0) < MEM_PER_CAT || it.addedMs >= cutoff }
+                            val saved = if (dbOnly.isEmpty()) 0 else runCatching { db().insert(dbOnly.filter { it.key !in knownKeys }, ::searchWords) }.getOrDefault(0)
+                            val (next, add) = CatalogDisk.merge(all, inMem, front = false)
                             // 1.72: screens are told at most once a minute while indexing (each page used to rebuild
                             // every Home / Movies / Series shelf over the whole catalog, starving Live TV)
                             if (add.isNotEmpty()) { publish(next, add, bump = indexBumps.changed()); appendDisk(add) }
-                            add.size
+                            add.size + saved
                         }
                     },
                     persist = {
