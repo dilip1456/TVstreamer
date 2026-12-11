@@ -227,7 +227,7 @@ fun heroPicks(repo: Repo, mode: String): List<HeroPick> {
     // No history → no hero recommendations
     if (repo.store.history().isEmpty() && repo.store.continueList().isEmpty()) return emptyList()
     fun ok(i: Item) = i.kind == "vod" && !i.isEpisode() && !i.isEpisodeLike() &&
-        repo.shown(i) && repo.lib.wantItem(i, mode) &&
+        repo.shown(i) && repo.lib.wantItem(i, mode) && repo.lib.langOk(i, mode) &&
         "vod:${i.cat}" !in repo.hidden && "title:${i.key}" !in repo.hidden && !PrivateSeen.seen(repo.store, i)
     val exclude = HeroOrder.historyKeys(repo.store.history() + repo.store.continueList().map { it.first })
     return HeroOrder.newest(repo.lib.everything(), { it.addedMs }, { HeroOrder.showKey(it) }, exclude, ::ok)
@@ -389,15 +389,18 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     fun buildShelves(): List<Shelf> = buildList {
         val sensitive = repo.showAdult
         // Always show category rows so series/movies can be clicked and loaded on demand
-        val cats = repo.visibleVod().filter { 
+        // 2.15.11: the picked languages rule every tab, Home included (Home uses the languages of both tabs)
+        val eff = if (sensitive) null else (langs ?: homeLangs)?.takeIf { it.isNotEmpty() }
+        fun langOk(i: Item) = eff == null || lib.itemLang(i) in eff
+        val cats = repo.visibleVod().filter {
             repo.listOk(it.locked) && lib.catForTab(it, mode) &&
-            (langs.isNullOrEmpty() || lib.catLang(it) in langs || sensitive)
+            (eff == null || lib.catLangs(it).any { l -> l in eff })
         }
         if (cats.isEmpty() && tabbed) {
             add(Shelf("empty", if (sensitive) "No password-controlled categories" else "No categories for this tab", emptyList(), "vod"))
         }
         // Continue watching lives on Home only (Movies and TV Shows open on their own rows)
-        val c = if (mode == "home") cont.filter { repo.shown(it.first) && wantItem(it.first) } else emptyList()
+        val c = if (mode == "home") cont.filter { repo.shown(it.first) && wantItem(it.first) } else emptyList()   // history stays whatever the language
         if (c.isNotEmpty()) {
             val prog = c.associate { (i, p) ->
                 val d = repo.store.resumeInfo(i).second
@@ -443,7 +446,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
         if (merged) addAll(langShelves)
         (if (merged) emptyList() else cats).forEach { cat ->
             val raw = lib.inCat(cat.id).takeIf { it.isNotEmpty() }?.take(ROW_LIMIT * 2)
-            val items = raw?.filter { wantItem(it) }
+            val items = raw?.filter { wantItem(it) && langOk(it) }
             add(Shelf("vod:${cat.id}", GroupTitle.display(cat.title, if (mode == "series") "Series" else "Movies"), items ?: emptyList(), "vod", cat,
                 loading = raw == null, error = repo.rowErrors[cat.id] ?: ""))
         }

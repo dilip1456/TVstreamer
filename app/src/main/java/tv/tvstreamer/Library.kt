@@ -257,6 +257,12 @@ class Library(private val repo: Repo) {
     val countUnit: String get() = if (hasData && !repo.showAdult) "title" else "category"
 
     fun selected(tab: String): Set<String>? = repo.store.langs(tab)
+    /** True when [i] is in a language picked for [tab] (Home: either tab's); everything passes when none is picked or in Private mode. */
+    fun langOk(i: Item, tab: String): Boolean {
+        if (repo.showAdult) return true
+        val l = (if (tab == "movies" || tab == "series") selected(tab) else (selected("movies").orEmpty() + selected("series").orEmpty()))
+        return l.isNullOrEmpty() || itemLang(i) in l
+    }
 
     fun cats(tab: String, langs: Set<String>?): List<Cat> {
         return repo.visibleVod().filter { repo.listOk(it.locked) && catForTab(it, tab) && (langs == null || catLang(it) in langs) }
