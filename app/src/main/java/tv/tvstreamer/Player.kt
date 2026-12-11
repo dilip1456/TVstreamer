@@ -1019,7 +1019,10 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                                     val to = hop.second
                                     saveNow()
                                     if (to != idx) prevIdx = idx
+                                    // The next channel takes the same index: restart playback, or the hidden one keeps playing
+                                    val sameIdx = to == idx
                                     idx = to
+                                    if (sameIdx) attempt++
                                     autoRetries = 0
                                     linkFrom = 0
                                     zapTick++
