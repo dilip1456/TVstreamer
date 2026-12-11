@@ -215,6 +215,8 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         // After the channel leaves the list the next one sits at the same index (or the previous one, at the end)
         // The preview and the mini player switch to the next channel at once, not after the focus catches up
         if (nb != null) { focusKey = nb.key; lastIdx = if (i + 1 < chans.size) i else i - 1; focused = nb }
+        // Hiding the channel that is playing switches playback to the next one
+        if (nb != null && repo.chOn(ch) && repo.nowPlaying == ch.key) playAt(nb)
         repo.toggleCh(ch)
         // Retry until the list has updated and the next channel really holds the cursor
         scope.launch { repeat(6) { delay(90); if (listHasFocus && focused?.key == focusKey) return@launch; focusTarget() } }

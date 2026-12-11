@@ -233,11 +233,17 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
         }
         toast(ctx, LiveSelect.summary(targets.size, on, mode)); sel = null
     }
+    val playRef = remember { arrayOfNulls<(Item) -> Unit>(1) }
     fun setChannelOn(ch: Item, on: Boolean? = null, row: LiveModes.Row? = null) {
         val nowOn = row?.on ?: repo.isOn(ch)
         val want = on ?: !nowOn
         val leaving = view.shows(nowOn) && !view.shows(want)
         if (leaving) stayAfter(paneRows.map { it.ch.key }, ch.key) else focusKey = ch.key
+        // Hiding the channel that is playing switches playback to the next one
+        if (!want && repo.nowPlaying == ch.key) {
+            val ps = paneRows.map { it.ch }; val k = ps.indexOfFirst { it.key == ch.key }
+            (ps.getOrNull(k + 1) ?: ps.getOrNull(k - 1))?.takeIf { it.key != ch.key }?.let { playRef[0]?.invoke(it) }
+        }
         if (row != null && on != null) repo.setOnRows(listOf(row), on) else repo.toggleOn(ch)
         if (leaving) scope.launch { delay(80); runCatching { chFr(focusKey).requestFocus() } }
     }
@@ -293,6 +299,7 @@ fun Live(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit = {},
             play(list, i)
         } else repo.status = e
     }
+    playRef[0] = { playAt(it) }
     fun keyOk(ch: Item) {
         sel?.let { sel = LiveSelect.toggle(it, ch.key); return }
         val now = android.os.SystemClock.uptimeMillis()
