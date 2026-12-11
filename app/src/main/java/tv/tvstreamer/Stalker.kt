@@ -54,8 +54,10 @@ class Stalker(private val store: Store) {
         val sn = store.serial.trim()
         if (sn.isNotEmpty()) b.header("SN", sn)
         if (auth && token.isNotEmpty()) b.header("Authorization", "Bearer $token")
+        // 2.15.9: a stream link is asked for at once, whatever the background crawl is doing or waiting for;
+        // the spacing wait happens before taking the one-at-a-time lock, so a link never queues behind a sleeping crawl request
+        if (!skipLimiter && !urgent.get()) limiter.acquire()
         synchronized(oneAtATime) {
-        if (!skipLimiter) limiter.acquire()
         http.newCall(b.build()).execute().use { r ->
             val t = r.body?.string().orEmpty()
             if (!r.isSuccessful) {
@@ -590,11 +592,17 @@ class Stalker(private val store: Store) {
      */
     fun link(i: Item, from: Int = 0): Pair<String, Int> {
         linkBusy.incrementAndGet()
-        try { return linkNow(i, from) } finally { linkBusy.decrementAndGet() }
+        lastLinkAt = System.currentTimeMillis()
+        urgent.set(true)
+        try { return linkNow(i, from) } finally { urgent.set(false); lastLinkAt = System.currentTimeMillis(); linkBusy.decrementAndGet() }
     }
 
     /** Link requests in flight; background work (EPG) waits while the user is zapping. */
     val linkBusy = java.util.concurrent.atomic.AtomicInteger(0)
+    /** Set while this thread fetches a stream link: skips the limiter spacing and any slow-down pause. */
+    private val urgent = ThreadLocal.withInitial { false }
+    /** When the last stream link was asked for; the background crawl keeps quiet for a while after it. */
+    @Volatile var lastLinkAt = 0L
 
     /**
      * Now / next for one channel (get_short_epg, a handful of programmes). Some portals answer for several channels at

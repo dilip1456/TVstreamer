@@ -65,7 +65,7 @@ class Library(private val repo: Repo) {
         const val SESSION_PAGES = 150        // hard cap of catalog pages per app session
         const val WINDOW = 100               // newest titles per category held in memory (the rest stays in the database)
         const val FIRST_CATS = 12            // categories whose latest page loads on open
-        const val FIRST_PARALLEL = 3
+        const val FIRST_PARALLEL = 2
         const val WEEK_MS = 7L * 24 * 3600 * 1000      // the database keeps every title added in this window for the picked categories
         const val MEM_PER_CAT = 150                   // titles per category held in memory while the background crawl runs
         const val WEEK_PAGES_PER_CAT = 12
@@ -674,7 +674,7 @@ class Library(private val repo: Repo) {
         delay(gap())
         // 1.70: a channel / title being started goes first (its create_link is not queued behind catalog pages)
         var waited = 0
-        while (repo.api.linkBusy.get() > 0 && waited < 30) { delay(500); waited++ }
+        while ((repo.api.linkBusy.get() > 0 || System.currentTimeMillis() - repo.api.lastLinkAt < 20_000) && waited < 60) { delay(500); waited++ }
         repeat(2) { attempt ->
             try {
                 sessionPages++
