@@ -176,7 +176,6 @@ fun AccountMenu(store: Store, go: (Screen) -> Unit, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             MenuEntry("Switch profile", { onClose(); AppUi.switchProfile() }, Modifier.focusRequester(first))
-            MenuEntry("Help mode", { onClose(); Help.start() })
             MenuEntry("Settings", { onClose(); go(Screen.Settings) })
             MenuEntry(OverlayLook.UPDATE_NOW, {
                 msg = "Checking for updates…"

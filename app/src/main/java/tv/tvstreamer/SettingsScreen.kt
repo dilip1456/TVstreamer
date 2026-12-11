@@ -298,7 +298,6 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 CrashNote.last(ctx).takeIf { it.isNotEmpty() }?.let { c ->
                     SettingRow("Last crash report", c.lineSequence().firstOrNull().orEmpty()) { note = if (copyText(ctx, "Crash report", c)) "Report copied to the clipboard" else c.take(700) }
                 }
-                SettingRow("Help mode", "Bubbles that point out how to use each screen") { Help.start() }
                 run {
                     val lib = repo.lib
                     val st = remember(lib.size, lib.totalsVer, lib.version) { lib.status() }

@@ -234,7 +234,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 Label(if (entry == null) "Live TV" else "${entry.title}  ·  ${entry.count} channels", Ts.HEAD, Pal.Text, maxLines = 1)
                 // Channel selector: the exit button and the view choice, only while the mode is on (entered from the menu)
                 if (repo.selectorMode) Spacer(Modifier.height(4.dp))
-                if (repo.selectorMode) Row(Modifier.fillMaxWidth().helpAnchor("selector").horizontalScroll(rememberScrollState())
+                if (repo.selectorMode) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (e.key) {
@@ -251,7 +251,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 
                 if (langTabs.size > 1) {
                     Spacer(Modifier.height(4.dp))
-                    Row(Modifier.fillMaxWidth().helpAnchor("langtabs").horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         (listOf("All" to base.size) + langTabs).forEach { (n, c) ->
                             val on = n == tabNow
                             Label("$n  $c", Ts.CAPTION, if (on) Pal.OnFocusPill else Pal.Dim,
@@ -265,7 +265,7 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                 if (entry == null) {
                     Label(if (repo.status.isNotBlank()) repo.status else "Loading channels…", Ts.ROW, Pal.Dim)
                 } else {
-                    LazyColumn(Modifier.fillMaxSize().helpAnchor("list").onFocusChanged { listHasFocus = it.hasFocus }
+                    LazyColumn(Modifier.fillMaxSize().onFocusChanged { listHasFocus = it.hasFocus }
                         .onPreviewKeyEvent { e ->
                             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             if (e.key == Key.DirectionLeft) { runCatching { railSelFr.requestFocus() }; return@onPreviewKeyEvent true }
@@ -308,9 +308,9 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         } else Row(Modifier.fillMaxSize().padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, end = Layout.TV_SIDE, bottom = 16.dp)) {
             Box(Modifier.width(52.dp))   // the rail floats over the list when it opens, nothing shifts
             Column(Modifier.weight(1f).padding(end = 18.dp)) { body() }
-            Box(Modifier.helpAnchor("preview")) { PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true, sound) }
+            Box(Modifier) { PreviewPane(repo, focused ?: chans.firstOrNull(), jump, true, sound) }
         }
-        if (!compact) Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, { railFocusId = it }, Modifier.align(Alignment.TopStart).helpAnchor("rail")
+        if (!compact) Rail(book, entry?.id, railW, railHasFocus, railSelFr, railReqs, reorder, { e -> if (e.kind == LiveBook.Kind.CATEGORY) catMenu = e }, { railFocusId = it }, Modifier.align(Alignment.TopStart)
             .padding(top = Layout.floatTop(true), start = Layout.TV_SIDE, bottom = 16.dp).zIndex(3f)
             .onFocusChanged { railHasFocus = it.hasFocus }
             .onPreviewKeyEvent { e ->

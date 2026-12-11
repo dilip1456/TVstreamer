@@ -757,7 +757,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                         if (it.isFocused) { repo.lastFocus[screenKey] = "hero"; SideMenu.rememberContent(heroPlayFr) }
                     },
                     fillViewport = isTv,
-                    heroModifier = (if (isTv) Modifier.fillParentMaxHeight() else Modifier).helpAnchor("hero").focusRequester(heroFr).onFocusChanged { if (it.isFocused) repo.lastFocus[screenKey] = "hero" }
+                    heroModifier = (if (isTv) Modifier.fillParentMaxHeight() else Modifier).focusRequester(heroFr).onFocusChanged { if (it.isFocused) repo.lastFocus[screenKey] = "hero" }
                         .focusProperties { up = navFr; down = heroPlayFr },
                     slide = heroIx, slides = slides.size, onTouch = { heroTouched = System.currentTimeMillis() },
                     onStep = { d -> heroTouched = System.currentTimeMillis(); heroIx = (heroIx + d).mod(slides.size.coerceAtLeast(1)) },
@@ -808,7 +808,7 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                 Column {
                 if (hero != null && isTv && shelf.key == shelvesShown.firstOrNull()?.key)
                     Spacer(Modifier.height((LocalConfiguration.current.screenHeightDp * 0.13f).dp.coerceAtLeast(Layout.floatTop(true) + 8.dp)))
-                Box(if (shelf.key == shelvesShown.firstOrNull()?.key) Modifier.helpAnchor("row1") else Modifier) {
+                Box(if (shelf.key == shelvesShown.firstOrNull()?.key) Modifier else Modifier) {
                 ShelfRow(repo, screenKey, shelf, isTv, hPad,
                     onLeftEdge = if (railOnTv) ({ SideMenu.open() }) else null,
                     onCardFocus = { SideMenu.rememberContent(it) },

@@ -547,10 +547,6 @@ fun App(repo: Repo) {
             }
         }
         if (splash) BrandSplash(ready = splashReady) { splash = false }
-        LaunchedEffect(splash) { if (!splash && !repo.store.tourSeen) { kotlinx.coroutines.delay(1500); Help.start() } }
-        // Help mode points at the parts of the screen you are on; screens without steps send you Home first
-        LaunchedEffect(Help.open) { if (Help.open && Help.steps(Help.key(screen)).isEmpty()) screen = Screen.Home }
-        if (!splash && Help.open && Help.steps(Help.key(screen)).isNotEmpty()) HelpOverlay(Help.key(screen)) { Help.open = false; repo.store.tourSeen = true }
         }
     }
 }
