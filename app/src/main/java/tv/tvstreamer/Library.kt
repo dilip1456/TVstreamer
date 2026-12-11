@@ -550,7 +550,8 @@ class Library(private val repo: Repo) {
                     return@job
                 }
             }
-            if (id !in catEnd) fetchCat(id, front = false)
+            // 2.15.8: three pages in one go, so a load-more adds about 3x the titles per wait
+            repeat(MORE_PAGES) { if (id !in catEnd) { if (!fetchCat(id, front = false)) return@job } }
         }
     }
     fun catHasMore(id: String): Boolean = id !in catEnd

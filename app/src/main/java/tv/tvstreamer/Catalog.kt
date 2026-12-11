@@ -1187,6 +1187,8 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
                 val k = "${shelf.key}|${it.key}"
                 val fr = frOf(it.key)
                 RestoreFocus(repo, screen, k, fr)
+                // 2.15.8: ask for more 8 cards before the end, so the next titles are ready when the row gets there
+                if (onSeeAll != null && i >= shown.size - 8) LaunchedEffect(shelf.key, shown.size) { onEnd() }
                 val track = cardPivot(i).then(if (isTv) Modifier.animateItemPlacement() else Modifier)
                     .then(if (i == 0 && leadFr != null) Modifier.focusRequester(leadFr) else Modifier).focusRequester(fr).onFocusChanged { f -> if (f.hasFocus) { focusIx = i; onCardFocus(fr) } }
                 if (shelf.kind == "itv") {
