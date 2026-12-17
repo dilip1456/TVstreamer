@@ -462,10 +462,10 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 }
                 autoRetries < 2 -> {
                     autoRetries++
-                    if (LiveLink.needsResign(code, fmt)) withContext(Dispatchers.IO) { repo.api.forceResign() }
+                    if (repo.store.sourceType != "xtream" && LiveLink.needsResign(code, fmt)) withContext(Dispatchers.IO) { repo.api.forceResign() }
                     attempt++
                 }
-                strategyTries < 3 && linkUsed + 1 < repo.api.linkTries(ch) -> {
+                strategyTries < 3 && linkUsed + 1 < (if (repo.store.sourceType == "xtream") repo.xt.linkTries(ch) else repo.api.linkTries(ch)) -> {
                     strategyTries++; autoRetries = 0; linkFrom = linkUsed + 1; attempt++
                 }
                 else -> err = friendly(error) + "\n" + why
@@ -491,7 +491,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     return
                 }
                 // Movies / episodes: when the link itself does not play, try the next way of asking the portal
-                if (cur.kind == "vod" && error.errorCode in 2000..3999 && linkUsed + 1 < repo.api.linkTries(cur)) {
+                if (cur.kind == "vod" && error.errorCode in 2000..3999 && linkUsed + 1 < (if (repo.store.sourceType == "xtream") repo.xt.linkTries(cur) else repo.api.linkTries(cur))) {
                     linkFrom = linkUsed + 1
                     attempt++
                     return
@@ -567,7 +567,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         try {
             // Interruptible: zapping on cancels this channel's link requests instead of letting them run in the background
             val (url, used) = (if (linkFrom == 0 && item.kind == "itv") LiveLinkCache.take(item.key) else null)
-                ?: kotlinx.coroutines.runInterruptible(Dispatchers.IO) { repo.api.link(item, linkFrom) }
+                ?: kotlinx.coroutines.runInterruptible(Dispatchers.IO) { if (repo.store.sourceType == "xtream") repo.xt.link(item, linkFrom) else repo.api.link(item, linkFrom) }
             linkUsed = used
             // Remembered audio / subtitle choice (the show's own choice wins over the global one)
             seriesKey = withContext(Dispatchers.IO) {

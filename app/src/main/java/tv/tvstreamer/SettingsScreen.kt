@@ -141,6 +141,11 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     var mac by remember { mutableStateOf("") }
     var serial by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
+    // 2.15.13: a second source type (Xtream Codes: server + user + pass, no MAC)
+    var srcType by remember { mutableStateOf("stalker") }
+    var xtUrl by remember { mutableStateOf("") }
+    var xtUser by remember { mutableStateOf("") }
+    var xtPass by remember { mutableStateOf("") }
     var tmdb by remember { mutableStateOf("") }
     var omdb by remember { mutableStateOf("") }
     var gem by remember { mutableStateOf("") }
@@ -169,8 +174,10 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             val v = listOf(s.portal, s.mac, s.serial, s.password, s.tmdbKey, s.omdbKey, s.geminiKey, s.osKey, s.osUser, s.osPass, s.subdlKey)
+            val x = listOf(s.sourceType, s.xtUrl, s.xtUser, s.xtPass)
             withContext(Dispatchers.Main) {
                 portal = v[0]; mac = v[1]; serial = v[2]; pw = v[3]; tmdb = v[4]; omdb = v[5]; gem = v[6]; osk = v[7]; osu = v[8]; osp = v[9]; sdk = v[10]
+                srcType = x[0]; xtUrl = x[1]; xtUser = x[2]; xtPass = x[3]
                 ready = true
             }
         }
@@ -203,13 +210,27 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 if (Cloud.error.isNotEmpty()) Text(Cloud.error, color = Pal.Warn, fontSize = Ts.SECONDARY.sp, maxLines = 3, overflow = TextOverflow.Clip)
             }
             SettingsNav.Sec.PORTAL -> if (!ready) Label("Loading…", Ts.SECONDARY, Pal.Dim) else {
-                Box(first) { SettingField(L.PORTAL_URL, portal) { portal = it } }
-                SettingField(L.MAC, mac) { mac = it }
-                SettingField(L.SERIAL, serial) { serial = it }
-                SettingField(L.LOCK_PASSWORD, pw, password = true) { pw = it }
+                Row(first.then(Modifier.fillMaxWidth()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Stalker portal", { srcType = "stalker" }, primary = srcType == "stalker")
+                    PillButton("Xtream Codes", { srcType = "xtream" }, primary = srcType == "xtream")
+                }
+                Label("Xtream Codes: no MAC, just a server address, username and password (the kind of panel that shows \"ADD M3U URL\" / \"XTREAM-CODES-API\").",
+                    Ts.SECONDARY, Pal.Dim, maxLines = 3)
+                if (srcType == "stalker") {
+                    SettingField(L.PORTAL_URL, portal) { portal = it }
+                    SettingField(L.MAC, mac) { mac = it }
+                    SettingField(L.SERIAL, serial) { serial = it }
+                    SettingField(L.LOCK_PASSWORD, pw, password = true) { pw = it }
+                } else {
+                    SettingField("Server URL (e.g. http://host:port)", xtUrl) { xtUrl = it }
+                    SettingField("Username", xtUser) { xtUser = it }
+                    SettingField("Password", xtPass, password = true) { xtPass = it }
+                }
                 PillButton(L.SAVE_RELOAD, {
                     keyboard?.hide()
-                    s.portal = portal; s.mac = mac.trim().uppercase(); s.serial = serial.trim(); s.password = pw
+                    s.sourceType = srcType
+                    if (srcType == "stalker") { s.portal = portal; s.mac = mac.trim().uppercase(); s.serial = serial.trim(); s.password = pw }
+                    else { s.xtUrl = xtUrl; s.xtUser = xtUser; s.xtPass = xtPass }
                     note = "Saved. Reloading…"
                     scope.launch { repo.api.reset(); if (commonOnly) note = "Saved" else { repo.load(force = true); note = repo.status.ifEmpty { "Loaded" } } }
                 }, primary = true)

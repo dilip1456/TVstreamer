@@ -797,6 +797,30 @@ class Library(private val repo: Repo) {
         }
     }
 
+    /**
+     * 2.15.13: one-shot bulk load for an Xtream Codes account (Shamel-style providers): movie and series categories
+     * and their titles arrive in full, no paging engine, no MAC. Series episodes are fetched when a series is opened
+     * (Seasons / Stalker.episodes has no Xtream counterpart yet; opening a series from this source shows no episodes
+     * until that is wired).
+     */
+    fun ingestXtream() {
+        if (repo.store.sourceType != "xtream" || !repo.xt.configured()) return
+        job("xtream") {
+            runCatching {
+                val vc = repo.xt.vodCats()
+                val sc = repo.xt.seriesCats()
+                val vodItems = vc.flatMap { c -> runCatching { repo.xt.vodStreams(c.id) }.getOrDefault(emptyList()) }
+                val seriesItems = sc.flatMap { c -> runCatching { repo.xt.series(c.id) }.getOrDefault(emptyList()) }
+                val cats = vc + sc
+                repo.vodCats = cats
+                runCatching { repo.store.cacheWrite("vod.json", catsJson(cats).toString()) }
+                val items = (vodItems + seriesItems).distinctBy { it.key }
+                runCatching { db().insert(items, ::searchWords) }
+                publish(items)
+            }.onFailure { android.util.Log.w("TVstreamer", "xtream catalog load failed", it) }
+        }
+    }
+
     private fun readDisk() {
         diskLoaded = true
         runCatching {

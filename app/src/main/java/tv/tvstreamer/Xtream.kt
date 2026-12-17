@@ -29,6 +29,10 @@ class Xtream(private val store: Store) {
     /** True once a server, username and password are all set. */
     fun configured(): Boolean = base().isNotBlank() && user().isNotBlank() && pass().isNotBlank()
 
+    /** Item.cmd is already the finished, playable URL for an Xtream item: nothing to resolve, no retries to offer. */
+    fun link(i: Item, from: Int = 0): Pair<String, Int> = i.cmd to 0
+    fun linkTries(i: Item): Int = 1
+
     private fun fetch(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = TimeUnit.SECONDS.toMillis(12).toInt()
@@ -79,7 +83,7 @@ class Xtream(private val store: Store) {
             Item(
                 kind = "vod", id = id, name = o.optString("name"),
                 cmd = "${base()}/movie/${enc(user())}/${enc(pass())}/$id.$ext",
-                cat = o.optString("category_id"), num = -1, locked = false,
+                cat = o.optString("category_id"), num = 0, locked = false,   // num=0: an ordinary movie, not -1 (series)
                 img = o.optString("stream_icon"), rating = o.optString("rating"),
                 added = o.optString("added")
             )

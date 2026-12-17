@@ -25,6 +25,10 @@ private val SERIES_CAT = Regex("(?i)(series|serie|séries|tv ?shows?|\\bshows?\\
 class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     val store = Store(ctx, profile)
     val api = Stalker(store)
+    /** 2.15.13: a second source type (Xtream Codes API: server + user + pass, no MAC). Only used when store.sourceType == "xtream". */
+    val xt = Xtream(store)
+    /** Lets Library (same package) feed Xtream's channel list through the normal Live TV pipeline. */
+    fun ingestLive(cats: List<Cat>, items: List<Item>) = setLive(cats, items)
     /** Movies / series of the selected languages, loaded in the background (see Library). */
     val lib = Library(this)
     /** Series seasons / episodes, saved on disk per series and season and fetched one season at a time. */
@@ -112,6 +116,21 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     @Volatile private var fetchedAt = 0L
 
     private suspend fun loadNow(force: Boolean) = withContext(Dispatchers.IO) {
+        if (store.sourceType == "xtream") {
+            if (!xt.configured()) { status = "Open Settings and enter the Xtream server, username and password"; return@withContext }
+            if (channels.isNotEmpty() && vodCats.isNotEmpty() && !force && System.currentTimeMillis() - fetchedAt < 86_400_000L) return@withContext
+            status = "Downloading from the provider…"
+            runCatching {
+                xt.checkAccount().getOrThrow()
+                val liveCats = xt.liveCats()
+                val liveItems = liveCats.flatMap { c -> runCatching { xt.liveStreams(c.id) }.getOrDefault(emptyList()) }
+                if (liveItems.isNotEmpty()) ingestLive(liveCats, liveItems)
+                lib.ingestXtream()
+                fetchedAt = System.currentTimeMillis()
+                status = ""
+            }.onFailure { e -> status = "Could not load from the provider: ${e.message ?: e.javaClass.simpleName}" }
+            return@withContext
+        }
         if (store.portal.isBlank() || store.mac.isBlank()) {
             status = "Open Settings and enter the portal URL and MAC"
             return@withContext
