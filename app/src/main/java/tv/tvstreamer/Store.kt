@@ -83,6 +83,23 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         get() = sec.getString("pw", "") ?: ""
         set(v) { sec.edit().putString("pw", v).commit(); saveConfig() }
 
+    /** "stalker" (default, MAC-based portal) or "xtream" (Xtream Codes API: server + user + pass). */
+    var sourceType: String
+        get() = sec.getString("source_type", "stalker") ?: "stalker"
+        set(v) { sec.edit().putString("source_type", v).commit() }
+
+    var xtUrl: String
+        get() = sec.getString("xt_url", "") ?: ""
+        set(v) { sec.edit().putString("xt_url", v.trim()).commit() }
+
+    var xtUser: String
+        get() = sec.getString("xt_user", "") ?: ""
+        set(v) { sec.edit().putString("xt_user", v.trim()).commit() }
+
+    var xtPass: String
+        get() = sec.getString("xt_pass", "") ?: ""
+        set(v) { sec.edit().putString("xt_pass", v.trim()).commit() }
+
     var hidden: Set<String>
         get() = p.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("hidden", v.toSet()).apply() }
