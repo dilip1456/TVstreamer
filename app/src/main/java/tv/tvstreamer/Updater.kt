@@ -255,7 +255,12 @@ object Updater {
         val installer = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(ctx.packageName)
-        if (Build.VERSION.SDK_INT >= 31) {
+        // 2.15.14: skipping the confirm screen needs the privileged INSTALL_PACKAGES permission (system / device-owner
+        // apps only). A sideloaded app only holds REQUEST_INSTALL_PACKAGES, so asking to skip it got the session
+        // silently aborted ("Update cancelled") instead of showing the one-tap confirm the code below already handles.
+        val canSkipConfirm = ctx.packageManager.checkPermission(android.Manifest.permission.INSTALL_PACKAGES, ctx.packageName) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= 31 && canSkipConfirm) {
             @Suppress("DEPRECATION")
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
