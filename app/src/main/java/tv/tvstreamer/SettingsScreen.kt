@@ -41,7 +41,9 @@ object SettingsNav {
         KEYS("API Keys"), APP("App")
     }
     /** Per profile sections. The common ones (Google account, endpoint, MAC, serial) live behind the gear on the profile screen. */
-    val ALL = listOf(Sec.LIBRARY, Sec.PLAYBACK, Sec.SHARED, Sec.APP)
+    // 2.15.16: PORTAL was built (Stalker/Xtream fields, Save & reload, Clear & reload) but never added here, so the
+    // tab never appeared in Settings at all — fixing that, not just the code behind it.
+    val ALL = listOf(Sec.PORTAL, Sec.LIBRARY, Sec.PLAYBACK, Sec.SHARED, Sec.APP)
 
     /** Back: from a section's rows up to the section list (TV) / the list of sections (phone); from there, leave. */
     fun back(inDetail: Boolean): Boolean = inDetail   // true = handled here (go up one level)
