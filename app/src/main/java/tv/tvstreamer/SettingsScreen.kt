@@ -226,14 +226,29 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                     SettingField("Username", xtUser) { xtUser = it }
                     SettingField("Password", xtPass, password = true) { xtPass = it }
                 }
-                PillButton(L.SAVE_RELOAD, {
-                    keyboard?.hide()
-                    s.sourceType = srcType
-                    if (srcType == "stalker") { s.portal = portal; s.mac = mac.trim().uppercase(); s.serial = serial.trim(); s.password = pw }
-                    else { s.xtUrl = xtUrl; s.xtUser = xtUser; s.xtPass = xtPass }
-                    note = "Saved. Reloading…"
-                    scope.launch { repo.api.reset(); if (commonOnly) note = "Saved" else { repo.load(force = true); note = repo.status.ifEmpty { "Loaded" } } }
-                }, primary = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton(L.SAVE_RELOAD, {
+                        keyboard?.hide()
+                        s.sourceType = srcType
+                        if (srcType == "stalker") { s.portal = portal; s.mac = mac.trim().uppercase(); s.serial = serial.trim(); s.password = pw }
+                        else { s.xtUrl = xtUrl; s.xtUser = xtUser; s.xtPass = xtPass }
+                        note = "Saved. Reloading…"
+                        scope.launch { repo.api.reset(); if (commonOnly) note = "Saved" else { repo.load(force = true); note = repo.status.ifEmpty { "Loaded" } } }
+                    }, primary = true)
+                    var confirmClear by remember { mutableStateOf(false) }
+                    if (!confirmClear) PillButton("Clear & reload", { confirmClear = true })
+                    else PillButton("Really clear everything? Tap to confirm", {
+                        keyboard?.hide()
+                        s.sourceType = srcType
+                        if (srcType == "stalker") { s.portal = portal; s.mac = mac.trim().uppercase(); s.serial = serial.trim(); s.password = pw }
+                        else { s.xtUrl = xtUrl; s.xtUser = xtUser; s.xtPass = xtPass }
+                        note = "Clearing everything and reloading…"
+                        confirmClear = false
+                        repo.lib.clearAndReload()
+                    })
+                }
+                Label("Clear & reload wipes the saved catalog AND your favourites, history, hidden titles, saved catalogs, Swipe decisions and marks for this profile — use it after switching to a new provider, or if a portal looks stuck or mixed up. It does not touch the portal URL / MAC / Xtream details above.",
+                    Ts.SECONDARY, Pal.Dim, maxLines = 4)
             }
             SettingsNav.Sec.LIBRARY -> {
                 SettingRow(L.CATALOG_SELECTOR, "Languages, categories and channels for Movies, Series and Live TV", first) { go(Screen.Categories) }

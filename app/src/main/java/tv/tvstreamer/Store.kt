@@ -104,6 +104,15 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         get() = p.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
         set(v) { p.edit().putStringSet("hidden", v.toSet()).apply() }
 
+    /**
+     * 2.15.15: Settings > Clear & reload. Wipes every per-profile personal record that points at titles from the
+     * old catalog — favourites, hidden, history, resume / continue watching, recent channels, saved catalogs, Swipe
+     * decisions and taste, Private "seen", parental-guide marks, custom categories, channel names, and saved
+     * sort / language picks. Portal, MAC, Xtream server/user/pass and the other account-level secrets in [sec] are
+     * untouched, so this can't log you out or lose the provider you just set up.
+     */
+    fun wipePersonalData() { p.edit().clear().apply() }
+
     fun list(name: String): List<Item> =
         runCatching { JSONArray(p.getString(name, "[]")).toItems() }.getOrDefault(emptyList())
 

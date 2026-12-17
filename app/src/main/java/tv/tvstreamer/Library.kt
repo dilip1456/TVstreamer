@@ -90,7 +90,29 @@ class Library(private val repo: Repo) {
     @Volatile private var catMix: Map<String, Set<String>> = emptyMap()
     @Volatile private var diskLoaded = false
     @Volatile private var owner = ""
-    private fun account() = (repo.store.portal.trim().trimEnd('/') + "|" + repo.store.mac.trim().uppercase()).hashCode().toString()
+    // 2.15.15: Xtream accounts leave portal/mac blank, so every Xtream provider hashed to the same "owner" and a
+    // switch between them (or from Stalker to Xtream) never cleared the old catalog. The source type and whichever
+    // credentials are actually in use now both feed the hash.
+    private fun account() = if (repo.store.sourceType == "xtream")
+        ("xtream|" + repo.store.xtUrl.trim().trimEnd('/') + "|" + repo.store.xtUser.trim()).hashCode().toString()
+    else (repo.store.portal.trim().trimEnd('/') + "|" + repo.store.mac.trim().uppercase()).hashCode().toString()
+
+    /** Settings: wipe this account's saved catalog and reload from scratch (same provider, or right after switching
+     * provider / source type). Use when a portal looks stuck, half-loaded, or mixed with an old provider's titles. */
+    fun clearAndReload() {
+        owner = ""   // forces the next account() check to look like a change, even if the provider is unchanged
+        all = emptyList(); byCat = emptyMap(); catMix = emptyMap(); knownKeys.clear(); indexes = CatalogIndexes()
+        poolMemo.clear(); cardMemo.clear(); catNext.clear(); catEnd.clear(); catTotal.clear(); fewSpent.clear()
+        diskLoaded = false; refreshedAt = 0; version++
+        runCatching { db().clear() }
+        repo.vodCats = emptyList(); repo.channels = emptyList(); repo.liveCats = emptyList(); repo.clearRows()
+        repo.store.cacheDelete("vod.json")
+        // Favourites, history, hidden, saved catalogs, Swipe state, marks, sort/language picks: all point at the old
+        // catalog, so a real "start over with a new provider" clears those too, not just the titles.
+        repo.store.wipePersonalData()
+        AdultContent.marks = emptySet(); PrivateSeen.clear(repo.store)
+        scope.launch { repo.api.reset(); repo.load(force = true) }
+    }
     private val knownKeys = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     @Volatile private var indexes = CatalogIndexes()
     private val poolMemo = java.util.concurrent.ConcurrentHashMap<String, List<Item>>()
