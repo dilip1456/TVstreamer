@@ -592,7 +592,7 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean, sou
 @Composable
 private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) -> Unit = {}, onShown: (Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val http = remember { androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(UA).setAllowCrossProtocolRedirects(true) }
+    val http = remember(repo.store.sourceType) { androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(if (repo.store.sourceType == "xtream") Xtream.PLAYER_UA else UA).setAllowCrossProtocolRedirects(true) }
     val exo = remember {
         androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
             // Start after half a second of data instead of the default 2.5 s: the small preview shows up sooner
@@ -616,12 +616,12 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
     }
     LaunchedEffect(ch.key) {
         onShown(false); LivePreviewHub.current = null; exo.stop()
-        val got = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { repo.api.link(ch, 0) } }.getOrNull()
+        val got = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { if (repo.store.sourceType == "xtream") repo.xt.link(ch, 0) else repo.api.link(ch, 0) } }.getOrNull()
         val url = got?.first
         if (got == null || url.isNullOrEmpty()) onState("No stream link for this channel")
         if (got != null && !url.isNullOrEmpty()) {
             LiveLinkCache.put(ch.key, got)
-            http.setDefaultRequestProperties(repo.api.streamHeaders())
+            http.setDefaultRequestProperties(repo.streamHeaders())
             exo.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); exo.prepare(); exo.playWhenReady = true
             LivePreviewHub.current = LivePreviewHub.Live(exo, ch.key, url, got.second)
         }
@@ -655,6 +655,7 @@ object LiveLinkCache {
     private const val TTL_MS = 45_000L
     private class Entry(val link: Pair<String, Int>, val at: Long)
     private val map = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+    fun clear() { map.clear() }
     fun put(key: String, link: Pair<String, Int>) {
         if (map.size > 8) map.clear()
         map[key] = Entry(link, System.currentTimeMillis())

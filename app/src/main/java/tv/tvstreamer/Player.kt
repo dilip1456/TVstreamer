@@ -84,7 +84,8 @@ private const val SEEK_MS = 10_000L
 private const val HIDE_AFTER_MS = 5_000L
 
 private val streamHttp: OkHttpClient by lazy {
-    Net.portal.newBuilder()      // shares the portal client's small connection pool
+    Net.portal.newBuilder()
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 6 })
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -236,7 +237,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     val upNextFr = remember { FocusRequester() }
     val hideShowFr = remember { FocusRequester() }
 
-    val http = remember { OkHttpDataSource.Factory(streamHttp).setUserAgent(UA) }
+    val http = remember(repo.store.sourceType) { OkHttpDataSource.Factory(streamHttp).setUserAgent(if (repo.store.sourceType == "xtream") Xtream.PLAYER_UA else UA) }
     // Live: the preview in the channel list may already be playing this channel; take its stream over (no second wait)
     val startAt = start.coerceIn(0, (initial.size - 1).coerceAtLeast(0))
     val adopted = remember { initial.getOrNull(startAt)?.takeIf { it.kind == "itv" }?.let { LivePreviewHub.claim(it.key) } }
@@ -440,7 +441,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         val url = lastUrl
         val code0 = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         scope.launch {
-            val p = if (url.isNotEmpty()) withContext(Dispatchers.IO) { repo.api.probe(url) } else null
+            val p = if (url.isNotEmpty() && repo.store.sourceType != "xtream") withContext(Dispatchers.IO) { repo.api.probe(url) } else null
             if (cur.key != ch.key) return@launch
             val fmt = p?.takeIf { it.error.isEmpty() }?.let { LiveLink.sniff(it.contentType, it.head) }
             val code = code0 ?: p?.http
@@ -459,6 +460,9 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 force == 0 && parse && mimeTry < 2 && url.isNotEmpty() && formatTries < 2 -> {
                     formatTries++; mimeTry++
                     exo.setMediaItem(mediaItemFor(url, mimeTry)); exo.prepare(); exo.playWhenReady = true
+                }
+                repo.store.sourceType == "xtream" && strategyTries < 3 && linkUsed + 1 < repo.xt.linkTries(ch) -> {
+                    strategyTries++; autoRetries = 0; linkFrom = linkUsed + 1; attempt++
                 }
                 autoRetries < 2 -> {
                     autoRetries++
@@ -503,7 +507,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     return
                 }
                 if (cur.kind == "vod") repo.lib.reportFailure()
-                err = friendly(error) + (if (cur.kind == "vod") "\nLink: ${repo.api.mask(exo.currentMediaItem?.localConfiguration?.uri?.toString() ?: "").take(160)}" else "")
+                err = friendly(error) + (if (cur.kind == "vod") "\nLink: ${(if (repo.store.sourceType == "xtream") repo.xt.mask(exo.currentMediaItem?.localConfiguration?.uri?.toString() ?: "") else repo.api.mask(exo.currentMediaItem?.localConfiguration?.uri?.toString() ?: "")).take(160)}" else "")
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
@@ -585,7 +589,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, ch.sub == "off")
                 .build()
             // Headers are read now so a token obtained during link() is included.
-            http.setDefaultRequestProperties(repo.api.streamHeaders())
+            http.setDefaultRequestProperties(repo.streamHeaders())
             lastUrl = url
             exo.setMediaItem(mediaItemFor(url, mimeTry))
             exo.prepare()
@@ -1236,7 +1240,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             val title = when (d) { "audio" -> "Audio"; "subs" -> "Subtitles"; "subdl" -> "Download subtitles: language"; "aspect" -> "Picture"; else -> item.name }
             when {
                 d == "details" -> InfoDialog("Stream details", (if (err.isNotEmpty()) err + "\n\n" else "") +
-                    (if (live) LinkDiag.of(item.key)?.line()?.let { it + "\n\n" }.orEmpty() else "") + repo.api.debugLog()) { dialog = null }
+                    (if (live) LinkDiag.of(item.key)?.line()?.let { it + "\n\n" }.orEmpty() else "") + repo.debugLog()) { dialog = null }
                 // Live: the shared channel menu (play, hide, modes, rename, guide …) with the player entries below it
                 live && d !in setOf("audio", "subs", "subdl", "aspect") -> ChannelMenu(repo, item, null, opts, null, inPlayer = true,
                     onGuide = { dialog = null; layer = LiveOverlay.Layer.GUIDE }) { favTick++; dialog = null }
