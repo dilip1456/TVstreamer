@@ -854,10 +854,14 @@ class Library(private val repo: Repo) {
                 val sc = runCatching { repo.xt.seriesCats() }.getOrDefault(emptyList())
                 val vodItems = runCatching { repo.xt.allVodStreams(vc) }.getOrDefault(emptyList())
                 val seriesItems = runCatching { repo.xt.allSeries(sc) }.getOrDefault(emptyList())
-                val cats = (vc + sc).distinctBy { it.id }
+                // Clean the reseller panel's category names and fold duplicates/near-duplicates into one
+                // shelf each, instead of showing them in whatever messy, random order the panel returns.
+                val (cats, catRemap) = XtreamCatClean.clean((vc + sc).distinctBy { it.id })
                 repo.vodCats = cats
                 runCatching { repo.store.cacheWrite("vod.json", catsJson(cats).toString()) }
-                val items = (vodItems + seriesItems).distinctBy { it.key }
+                val items = (vodItems + seriesItems)
+                    .map { if (it.cat in catRemap) it.copy(cat = catRemap.getValue(it.cat)) else it }
+                    .distinctBy { it.key }
                 val d = db()
                 if (force) runCatching { d.clear() }
                 runCatching { d.insert(items, ::searchWords) }
