@@ -231,11 +231,22 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton(L.SAVE_RELOAD, {
                         keyboard?.hide()
+                        val normXtUrl = XtreamParser.normalizeServerUrl(xtUrl)
+                        val sourceChanged = s.sourceType != srcType ||
+                            (srcType == "xtream" && (XtreamParser.normalizeServerUrl(s.xtUrl) != normXtUrl || s.xtUser.trim() != xtUser.trim())) ||
+                            (srcType == "stalker" && (s.portal.trim().trimEnd('/') != portal.trim().trimEnd('/') || s.mac.trim().uppercase() != mac.trim().uppercase()))
                         s.sourceType = srcType
                         if (srcType == "stalker") { s.portal = portal; s.mac = mac.trim().uppercase(); s.serial = serial.trim(); s.password = pw }
-                        else { s.xtUrl = xtUrl; s.xtUser = xtUser; s.xtPass = xtPass }
-                        note = "Saved. Reloading…"
-                        scope.launch { repo.api.reset(); if (commonOnly) note = "Saved" else { repo.load(force = true); note = repo.status.ifEmpty { "Loaded" } } }
+                        else { xtUrl = normXtUrl; s.xtUrl = normXtUrl; s.xtUser = xtUser.trim(); s.xtPass = xtPass.trim() }
+                        if (commonOnly) {
+                            note = "Saved"
+                        } else if (sourceChanged) {
+                            note = "Source changed — wiping old cache and reloading…"
+                            repo.lib.clearAndReload()
+                        } else {
+                            note = "Saved. Reloading…"
+                            scope.launch { repo.api.reset(); repo.xt.reset(); repo.load(force = true); note = repo.status.ifEmpty { "Loaded" } }
+                        }
                     }, primary = true)
                     var confirmClear by remember { mutableStateOf(false) }
                     if (!confirmClear) PillButton("Clear & reload", { confirmClear = true })
@@ -243,7 +254,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                         keyboard?.hide()
                         s.sourceType = srcType
                         if (srcType == "stalker") { s.portal = portal; s.mac = mac.trim().uppercase(); s.serial = serial.trim(); s.password = pw }
-                        else { s.xtUrl = xtUrl; s.xtUser = xtUser; s.xtPass = xtPass }
+                        else { val n = XtreamParser.normalizeServerUrl(xtUrl); xtUrl = n; s.xtUrl = n; s.xtUser = xtUser.trim(); s.xtPass = xtPass.trim() }
                         note = "Clearing everything and reloading…"
                         confirmClear = false
                         repo.lib.clearAndReload()
@@ -379,7 +390,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
                 if (hiddenRows.isNotEmpty()) SettingRow("Hidden home rows", "${hiddenRows.size} hidden. Tap to show them again") { hiddenRows.forEach { repo.unhideRow(it) }; note = "Home rows are back" }
                 val hiddenTitles = repo.hiddenTitleCount()
                 if (hiddenTitles > 0) SettingRow("Hidden titles", "$hiddenTitles hidden. Tap to show them again") { repo.unhideAllTitles(); note = "Titles are back" }
-                SettingRow(L.PORTAL_REPLIES) { learn = L.PORTAL_REPLIES to repo.api.debugLog() }
+                SettingRow(L.PORTAL_REPLIES) { learn = L.PORTAL_REPLIES to repo.debugLog() }
                 SettingRow(L.LINK_DIAG, "Last channels tried") { learn = L.LINK_DIAG to LinkDiag.report() }
                 SettingRow(L.CLEAR_INFO) { Tmdb.clearCache(); note = "Cleared" }
             }
@@ -414,7 +425,7 @@ fun SettingsScreen(repo: Repo, go: (Screen) -> Unit, commonOnly: Boolean = false
         return
     }
     Box(Modifier.fillMaxSize().background(Pal.Bg)) {
-        if (showLog) InfoDialog("Stream log", repo.api.debugLog().ifBlank { "Nothing logged yet" }) { showLog = false }
+        if (showLog) InfoDialog("Stream log", repo.debugLog().ifBlank { "Nothing logged yet" }) { showLog = false }
         if (split) Row(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.width(240.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Settings", color = Pal.Text, fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
