@@ -69,6 +69,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CancellationException
@@ -83,7 +84,7 @@ import java.util.concurrent.TimeUnit
 private const val SEEK_MS = 10_000L
 private const val HIDE_AFTER_MS = 5_000L
 
-private val streamHttp: OkHttpClient by lazy {
+internal val streamHttp: OkHttpClient by lazy {
     Net.portal.newBuilder()
         .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 6 })
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -105,8 +106,14 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
+/** Tuned extractors for IPTV live streams: allow non-IDR keyframes, detect access units, and search further for TS sync/PCR. */
+internal fun liveExtractorsFactory(): DefaultExtractorsFactory = DefaultExtractorsFactory()
+    .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+    .setTsExtractorTimestampSearchBytes(TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES * 4)
+    .setConstantBitrateSeekingEnabled(true)
+
 /** Give the player a hint when the URL does not end in a recognisable extension (e.g. live.php?...&extension=m3u8). */
-private fun mediaItemFor(url: String, force: Int = 0): MediaItem {
+internal fun mediaItemFor(url: String, force: Int = 0): MediaItem {
     val l = url.lowercase(Locale.US)
     val mime = when {
         force == 1 -> MimeTypes.APPLICATION_M3U8
@@ -248,9 +255,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             x.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             x.setHandleAudioBecomingNoisy(true)
         } ?: run {
-        val extractors = DefaultExtractorsFactory()
-            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
-            .setConstantBitrateSeekingEnabled(true)
+        val extractors = liveExtractorsFactory()
         ExoPlayer.Builder(ctx, DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, http), extractors))
             .setSeekBackIncrementMs(SEEK_MS)
@@ -441,7 +446,8 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         val url = lastUrl
         val code0 = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         scope.launch {
-            val p = if (url.isNotEmpty() && repo.store.sourceType != "xtream") withContext(Dispatchers.IO) { repo.api.probe(url) } else null
+            val isXt = repo.store.sourceType == "xtream"
+            val p = if (url.isNotEmpty()) withContext(Dispatchers.IO) { if (isXt) repo.xt.probe(url) else repo.api.probe(url) } else null
             if (cur.key != ch.key) return@launch
             val fmt = p?.takeIf { it.error.isEmpty() }?.let { LiveLink.sniff(it.contentType, it.head) }
             val code = code0 ?: p?.http
@@ -451,26 +457,32 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             val parse = error.cause is UnrecognizedInputFormatException ||
                 error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
                 error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+            val notStream = fmt == LiveLink.Format.HTML || fmt == LiveLink.Format.JSON || fmt == LiveLink.Format.EMPTY || (code != null && code >= 400)
+            val maxTries = if (isXt) repo.xt.linkTries(ch) else repo.api.linkTries(ch)
             when {
-                force > 0 && force != mimeTry && formatTries < 2 && p != null -> {
+                force > 0 && (force != mimeTry || (p != null && p.finalUrl != url)) && formatTries < 2 && p != null -> {
                     formatTries++; mimeTry = force; LinkDiag.learnFormat(ch.key, force)
                     lastUrl = p.finalUrl
                     exo.setMediaItem(mediaItemFor(p.finalUrl, force)); exo.prepare(); exo.playWhenReady = true
                 }
-                force == 0 && parse && mimeTry < 2 && url.isNotEmpty() && formatTries < 2 -> {
-                    formatTries++; mimeTry++
-                    exo.setMediaItem(mediaItemFor(url, mimeTry)); exo.prepare(); exo.playWhenReady = true
+                isXt && notStream && strategyTries < maxTries && linkUsed + 1 < maxTries -> {
+                    strategyTries++; autoRetries = 0; formatTries = 0; mimeTry = 0; linkFrom = linkUsed + 1; attempt++
                 }
-                repo.store.sourceType == "xtream" && strategyTries < 3 && linkUsed + 1 < repo.xt.linkTries(ch) -> {
-                    strategyTries++; autoRetries = 0; linkFrom = linkUsed + 1; attempt++
+                force == 0 && !notStream && parse && mimeTry < 2 && url.isNotEmpty() && formatTries < 2 -> {
+                    formatTries++; mimeTry++
+                    val target = p?.finalUrl?.ifBlank { url } ?: url
+                    exo.setMediaItem(mediaItemFor(target, mimeTry)); exo.prepare(); exo.playWhenReady = true
+                }
+                isXt && strategyTries < maxTries && linkUsed + 1 < maxTries -> {
+                    strategyTries++; autoRetries = 0; formatTries = 0; mimeTry = 0; linkFrom = linkUsed + 1; attempt++
                 }
                 autoRetries < 2 -> {
                     autoRetries++
-                    if (repo.store.sourceType != "xtream" && LiveLink.needsResign(code, fmt)) withContext(Dispatchers.IO) { repo.api.forceResign() }
+                    if (!isXt && LiveLink.needsResign(code, fmt)) withContext(Dispatchers.IO) { repo.api.forceResign() }
                     attempt++
                 }
-                strategyTries < 3 && linkUsed + 1 < (if (repo.store.sourceType == "xtream") repo.xt.linkTries(ch) else repo.api.linkTries(ch)) -> {
-                    strategyTries++; autoRetries = 0; linkFrom = linkUsed + 1; attempt++
+                strategyTries < maxTries && linkUsed + 1 < maxTries -> {
+                    strategyTries++; autoRetries = 0; formatTries = 0; mimeTry = 0; linkFrom = linkUsed + 1; attempt++
                 }
                 else -> err = friendly(error) + "\n" + why
             }
@@ -513,7 +525,10 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 playing = isPlaying
                 if (isPlaying) {
                     autoRetries = 0; skipped = 0; formatTries = 0
-                    if (cur.kind == "itv") LinkDiag.update(cur.key) { it.copy(result = "playing" + (if (mimeTry > 0) " (as ${if (mimeTry == 1) "HLS" else "TS"})" else "")) }
+                    if (cur.kind == "itv") {
+                        if (repo.store.sourceType == "xtream") repo.xt.rememberLiveTry(cur, linkUsed)
+                        LinkDiag.update(cur.key) { it.copy(result = "playing" + (if (mimeTry > 0) " (as ${if (mimeTry == 1) "HLS" else "TS"})" else "")) }
+                    }
                 }
             }
             override fun onPlayWhenReadyChanged(p: Boolean, reason: Int) { playWhenReady = p }
@@ -565,7 +580,8 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         adoptedPending = false
         err = ""
         resolving = true
-        mimeTry = if (item.kind == "itv") LinkDiag.formatOf(item.key) else 0   // a format learned from sniffing this channel
+        formatTries = 0
+        mimeTry = if (item.kind == "itv" && linkFrom == 0) LinkDiag.formatOf(item.key) else 0   // a format learned from sniffing this channel
         if (linkFrom == 0) strategyTries = 0
         exo.stop()
         try {
@@ -573,6 +589,9 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             val (url, used) = (if (linkFrom == 0 && item.kind == "itv") LiveLinkCache.take(item.key) else null)
                 ?: kotlinx.coroutines.runInterruptible(Dispatchers.IO) { if (repo.store.sourceType == "xtream") repo.xt.link(item, linkFrom) else repo.api.link(item, linkFrom) }
             linkUsed = used
+            if (item.kind == "itv" && repo.store.sourceType == "xtream") {
+                LinkDiag.record(item.key, LinkDiag.Attempt(System.currentTimeMillis(), item.name, "xtream", used, repo.xt.linkTries(item), repo.xt.mask(url)))
+            }
             // Remembered audio / subtitle choice (the show's own choice wins over the global one)
             seriesKey = withContext(Dispatchers.IO) {
                 when {

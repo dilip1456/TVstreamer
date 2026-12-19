@@ -592,19 +592,50 @@ private fun PreviewPane(repo: Repo, ch: Item?, jump: String, video: Boolean, sou
 @Composable
 private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) -> Unit = {}, onShown: (Boolean) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val http = remember(repo.store.sourceType) { androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(if (repo.store.sourceType == "xtream") Xtream.PLAYER_UA else UA).setAllowCrossProtocolRedirects(true) }
-    val exo = remember {
+    val http = remember(repo.store.sourceType) {
+        androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(streamHttp)
+            .setUserAgent(if (repo.store.sourceType == "xtream") Xtream.PLAYER_UA else UA)
+    }
+    val exo = remember(http) {
         androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
             // Start after half a second of data instead of the default 2.5 s: the small preview shows up sooner
             .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(2000, 6000, 400, 800).build())
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, http)))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, http), liveExtractorsFactory()))
             .build().apply { volume = if (sound) 1f else 0f }
     }
+    var tryIdx by remember(ch.key) { mutableIntStateOf(0) }
+    var mimeTry by remember(ch.key) { mutableIntStateOf(0) }
+    var curUrl by remember(ch.key) { mutableStateOf("") }
+    var curUsed by remember(ch.key) { mutableIntStateOf(0) }
+    val curCh by rememberUpdatedState(ch)
     LaunchedEffect(sound) { exo.volume = if (sound) 1f else 0f }
     DisposableEffect(exo) {
         val l = object : androidx.media3.common.Player.Listener {
-            override fun onRenderedFirstFrame() { onShown(true) }
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onShown(false); onState("Preview error: " + error.errorCodeName) }
+            override fun onRenderedFirstFrame() {
+                onShown(true)
+                if (curUrl.isNotEmpty()) {
+                    LiveLinkCache.put(curCh.key, curUrl to curUsed)
+                    if (repo.store.sourceType == "xtream") repo.xt.rememberLiveTry(curCh, curUsed)
+                }
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                onShown(false)
+                val isXt = repo.store.sourceType == "xtream"
+                val parse = error.cause is androidx.media3.exoplayer.source.UnrecognizedInputFormatException ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                if (isXt && curUsed + 1 < repo.xt.linkTries(curCh)) {
+                    mimeTry = 0
+                    tryIdx = curUsed + 1
+                    return
+                }
+                if (parse && mimeTry < 2 && curUrl.isNotEmpty()) {
+                    mimeTry++
+                    exo.setMediaItem(mediaItemFor(curUrl, mimeTry)); exo.prepare(); exo.playWhenReady = true
+                    return
+                }
+                onState("Preview error: " + error.errorCodeName)
+            }
         }
         exo.addListener(l)
         onDispose {
@@ -614,15 +645,21 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
             LivePreviewHub.clear(exo)
         }
     }
-    LaunchedEffect(ch.key) {
+    LaunchedEffect(ch.key, tryIdx) {
         onShown(false); LivePreviewHub.current = null; exo.stop()
-        val got = runCatching { kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) { if (repo.store.sourceType == "xtream") repo.xt.link(ch, 0) else repo.api.link(ch, 0) } }.getOrNull()
+        val got = runCatching {
+            kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                if (repo.store.sourceType == "xtream") repo.xt.link(ch, tryIdx) else repo.api.link(ch, tryIdx)
+            }
+        }.getOrNull()
         val url = got?.first
-        if (got == null || url.isNullOrEmpty()) onState("No stream link for this channel")
-        if (got != null && !url.isNullOrEmpty()) {
-            LiveLinkCache.put(ch.key, got)
+        if (got == null || url.isNullOrEmpty()) {
+            curUrl = ""
+            onState("No stream link for this channel")
+        } else {
+            curUrl = url; curUsed = got.second
             http.setDefaultRequestProperties(repo.streamHeaders())
-            exo.setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); exo.prepare(); exo.playWhenReady = true
+            exo.setMediaItem(mediaItemFor(url, mimeTry)); exo.prepare(); exo.playWhenReady = true
             LivePreviewHub.current = LivePreviewHub.Live(exo, ch.key, url, got.second)
         }
     }

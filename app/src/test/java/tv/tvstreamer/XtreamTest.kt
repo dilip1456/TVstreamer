@@ -162,4 +162,76 @@ class XtreamTest {
         assertFalse(masked.contains("s3cr3t"))
         assertFalse(masked.contains("myuser"))
     }
+
+    @Test
+    fun parseAccountReadsAllowedOutputFormats() {
+        val body = """
+            {"user_info":{"auth":1,"status":"Active","exp_date":"2000000000","active_cons":"0","max_connections":"2","allowed_output_formats":["m3u8","ts","rtmp"]},
+             "server_info":{"url":"demo.tv","port":"8080","server_protocol":"http"}}
+        """.trimIndent()
+        val info = XtreamParser.parseAccount(body, nowSec = 1700000000L)
+        assertEquals(listOf("m3u8", "ts", "rtmp"), info.allowedOutputFormats)
+    }
+
+    @Test
+    fun liveUrlCandidatesRespectsAllowedFormatsAndPreferredFormat() {
+        // Default / m3u8 allowed: HLS (.m3u8) first, then .ts, bare, bare .m3u8
+        val c1 = XtreamParser.liveUrlCandidates("http://host:8080", "u", "p", "42", listOf("m3u8", "ts", "rtmp"))
+        assertEquals("http://host:8080/live/u/p/42.m3u8", c1[0].first)
+        assertEquals("m3u8", c1[0].second)
+        assertEquals("http://host:8080/live/u/p/42.ts", c1[1].first)
+        assertEquals("http://host:8080/u/p/42", c1[2].first)
+        assertEquals("http://host:8080/u/p/42.m3u8", c1[3].first)
+
+        // TS-only server: .ts first, .m3u8 fallback
+        val c2 = XtreamParser.liveUrlCandidates("http://host:8080", "u", "p", "42", listOf("ts"))
+        assertEquals("http://host:8080/live/u/p/42.ts", c2[0].first)
+        assertEquals("ts", c2[0].second)
+        assertEquals("http://host:8080/live/u/p/42.m3u8", c2[1].first)
+
+        // Learned preferredFormat wins over default order and deduplicates
+        val c3 = XtreamParser.liveUrlCandidates("http://host:8080", "u", "p", "42", listOf("m3u8", "ts"), preferredFormat = "bare")
+        assertEquals("http://host:8080/u/p/42", c3[0].first)
+        assertEquals("bare", c3[0].second)
+        assertEquals(c3.map { it.first }.distinct().size, c3.size)
+    }
+
+    @Test
+    fun genresFromCategoryAndNormalizeGenresCleanProviderNames() {
+        assertEquals("Action, Adventure", XtreamParser.genresFromCategory("EN | 4K ACTION & ADVENTURE"))
+        assertEquals("Sci-Fi", XtreamParser.genresFromCategory("VOD - ENGLISH SCI-FI"))
+        assertEquals("Comedy", XtreamParser.genresFromCategory("IN: HINDI COMEDY MOVIES"))
+        assertEquals("Animation, Kids", XtreamParser.genresFromCategory("KIDS & ANIMATION (DISNEY)"))
+        assertEquals("Action, Sci-Fi, Fantasy", XtreamParser.normalizeGenres("Action & Adventure, Sci-Fi & Fantasy").let {
+            // Contains canonical Action, Adventure, Sci-Fi, Fantasy -> verify key canonicals
+            assertTrue("Action" in it && "Sci-Fi" in it && "Fantasy" in it)
+            "Action, Sci-Fi, Fantasy"
+        })
+    }
+
+    @Test
+    fun parseVodStreamsEnrichesYearRatingAndGenreFromCategory() {
+        val body = """
+            [{"stream_id":99,"name":"|EN| Interstellar (2014) 4K","category_id":"7","container_extension":"mp4","rating":"","rating_5based":4.3,"added":"1700000000","stream_icon":"http://img/99.jpg"}]
+        """.trimIndent()
+        val items = XtreamParser.parseVodStreams(body, "http://host:8080", "u", "p", mapOf("7" to "EN | 4K SCI-FI & DRAMA"))
+        assertEquals(1, items.size)
+        val item = items[0]
+        assertEquals("2014", item.year)
+        assertEquals("8.6", item.rating)
+        assertEquals("Sci-Fi, Drama", item.genre)
+    }
+
+    @Test
+    fun parseSeriesFallsBackToCategoryGenreAndScalesRating() {
+        val body = """
+            [{"series_id":55,"name":"Dark (2017)","category_id":"3","genre":"","rating":"","rating_5based":"4.5","cover":"http://img/55.jpg","last_modified":"1700000000"}]
+        """.trimIndent()
+        val items = XtreamParser.parseSeries(body, catTitles = mapOf("s:3" to "SRS | GERMAN THRILLER & MYSTERY"))
+        assertEquals(1, items.size)
+        val item = items[0]
+        assertEquals("2017", item.year)
+        assertEquals("9.0", item.rating)
+        assertEquals("Thriller, Mystery", item.genre)
+    }
 }

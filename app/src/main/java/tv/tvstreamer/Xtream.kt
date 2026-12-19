@@ -31,7 +31,8 @@ object XtreamParser {
         val maxConnections: Int,
         val serverUrl: String,
         val serverPort: String,
-        val serverProtocol: String
+        val serverProtocol: String,
+        val allowedOutputFormats: List<String> = emptyList()
     ) {
         fun summary(): String {
             val parts = mutableListOf(status.ifBlank { "Active" })
@@ -99,6 +100,61 @@ object XtreamParser {
         if (e.isEmpty()) return "$norm/$u/$p/$streamId"
         val safeExt = cleanExt(e, "ts")
         return "$norm/live/$u/$p/$streamId.$safeExt"
+    }
+
+    /**
+     * Ordered playable URL candidates for an Xtream live channel:
+     * returns list of (url, formatTag) pairs, deduplicated by URL.
+     * - Honors [preferredFormat] (learned working format in this session) first.
+     * - Honors [allowedOutputFormats] from player_api.php; when HLS (m3u8) is allowed or formats
+     *   are unknown, prefers .m3u8 first because ExoPlayer's HlsMediaSource handles playlists,
+     *   CDN redirects, and discontinuities without ProgressiveMediaSource container errors.
+     * - Falls back through .ts, bare /{user}/{pass}/{id}, and /{user}/{pass}/{id}.m3u8.
+     */
+    fun liveUrlCandidates(
+        base: String,
+        user: String,
+        pass: String,
+        streamId: String,
+        allowedOutputFormats: List<String> = emptyList(),
+        preferredFormat: String = "",
+        itemCmd: String = ""
+    ): List<Pair<String, String>> {
+        val norm = normalizeServerUrl(base)
+        val u = encPath(user.trim()); val p = encPath(pass.trim())
+        val allowed = allowedOutputFormats
+            .map { it.trim().trimStart('.').lowercase(Locale.US) }
+            .filter { it == "m3u8" || it == "ts" }
+        val urlFor: (String) -> String = { tag ->
+            when (tag) {
+                "m3u8" -> "$norm/live/$u/$p/$streamId.m3u8"
+                "ts" -> "$norm/live/$u/$p/$streamId.ts"
+                "bare" -> "$norm/$u/$p/$streamId"
+                "bare_m3u8" -> "$norm/$u/$p/$streamId.m3u8"
+                else -> buildLiveUrl(base, user, pass, streamId, "m3u8")
+            }
+        }
+        val order = ArrayList<String>(5)
+        val pref = preferredFormat.trim().lowercase(Locale.US)
+        if (pref in setOf("m3u8", "ts", "bare", "bare_m3u8")) order += pref
+        if (allowed.isNotEmpty() && "m3u8" !in allowed && "ts" in allowed) {
+            order += "ts"; order += "m3u8"
+        } else {
+            order += "m3u8"; order += "ts"
+        }
+        order += "bare"
+        order += "bare_m3u8"
+
+        val out = ArrayList<Pair<String, String>>(5)
+        val seen = HashSet<String>()
+        for (tag in order) {
+            val url = urlFor(tag)
+            if (seen.add(url)) out += url to tag
+        }
+        if (itemCmd.isNotBlank() && seen.add(itemCmd)) {
+            out += itemCmd to "cmd"
+        }
+        return out
     }
 
     fun buildMovieUrl(base: String, user: String, pass: String, streamId: String, ext: String = "mp4"): String {
@@ -207,6 +263,13 @@ object XtreamParser {
         }
         val exp = longOf(ui, "exp_date")?.takeIf { it > 0 }
         if (exp != null && exp < nowSec) throw Xtream.XtreamError("Account expired")
+        val formats = ArrayList<String>()
+        ui.optJSONArray("allowed_output_formats")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val f = arr.optString(i, "").trim().trimStart('.').lowercase(Locale.US)
+                if (f.isNotEmpty() && f != "null" && f !in formats) formats += f
+            }
+        }
         val si = j.optJSONObject("server_info")
         return AccountInfo(
             status = status,
@@ -215,7 +278,8 @@ object XtreamParser {
             maxConnections = intOf(ui, "max_connections", 0),
             serverUrl = str(si, "url"),
             serverPort = str(si, "port"),
-            serverProtocol = str(si, "server_protocol")
+            serverProtocol = str(si, "server_protocol"),
+            allowedOutputFormats = formats
         )
     }
 
@@ -265,49 +329,135 @@ object XtreamParser {
             )
         }
 
-    fun parseVodStreams(body: String, base: String, user: String, pass: String): List<Item> =
+    private val GENRE_RULES: List<Pair<Regex, String>> = listOf(
+        Regex("(?i)(?<![\\p{L}])action(?![\\p{L}])") to "Action",
+        Regex("(?i)(?<![\\p{L}])adventure(?![\\p{L}])") to "Adventure",
+        Regex("(?i)(?<![\\p{L}])(?:sci[\\s-]*fi|science[\\s-]*fiction)(?![\\p{L}])") to "Sci-Fi",
+        Regex("(?i)(?<![\\p{L}])(?:comedy|comedies|stand[\\s-]*up)(?![\\p{L}])") to "Comedy",
+        Regex("(?i)(?<![\\p{L}])drama(?![\\p{L}])") to "Drama",
+        Regex("(?i)(?<![\\p{L}])(?:thriller|suspense)(?![\\p{L}])") to "Thriller",
+        Regex("(?i)(?<![\\p{L}])horror(?![\\p{L}])") to "Horror",
+        Regex("(?i)(?<![\\p{L}])(?:romance|romantic|rom[\\s-]*com)(?![\\p{L}])") to "Romance",
+        Regex("(?i)(?<![\\p{L}])(?:crime|gangster|mafia)(?![\\p{L}])") to "Crime",
+        Regex("(?i)(?<![\\p{L}])mystery(?![\\p{L}])") to "Mystery",
+        Regex("(?i)(?<![\\p{L}])fantasy(?![\\p{L}])") to "Fantasy",
+        Regex("(?i)(?<![\\p{L}])(?:animation|animated|cartoon)(?![\\p{L}])") to "Animation",
+        Regex("(?i)(?<![\\p{L}])anime(?![\\p{L}])") to "Anime",
+        Regex("(?i)(?<![\\p{L}])(?:kids|children|disney|pixar)(?![\\p{L}])") to "Kids",
+        Regex("(?i)(?<![\\p{L}])family(?![\\p{L}])") to "Family",
+        Regex("(?i)(?<![\\p{L}])(?:documentary|documentaries|docu)(?![\\p{L}])") to "Documentary",
+        Regex("(?i)(?<![\\p{L}])(?:history|historical)(?![\\p{L}])") to "History",
+        Regex("(?i)(?<![\\p{L}])war(?![\\p{L}])") to "War",
+        Regex("(?i)(?<![\\p{L}])western(?![\\p{L}])") to "Western",
+        Regex("(?i)(?<![\\p{L}])(?:music|musical|concert)(?![\\p{L}])") to "Music",
+        Regex("(?i)(?<![\\p{L}])(?:biography|biopic)(?![\\p{L}])") to "Biography",
+        Regex("(?i)(?<![\\p{L}])(?:sport|sports|wwe|ufc)(?![\\p{L}])") to "Sports",
+        Regex("(?i)(?<![\\p{L}])reality(?![\\p{L}])") to "Reality"
+    )
+
+    /** Extracts clean canonical genres from a noisy Xtream category name (e.g. "EN | 4K ACTION & SCI-FI" -> "Action, Sci-Fi"). */
+    fun genresFromCategory(catTitle: String): String {
+        if (catTitle.isBlank()) return ""
+        val found = LinkedHashSet<String>()
+        for ((re, label) in GENRE_RULES) {
+            if (re.containsMatchIn(catTitle)) found += label
+        }
+        return found.joinToString(", ")
+    }
+
+    /** Normalizes a raw genre string ("Action & Adventure, Sci-Fi & Fantasy") into clean canonical genres. */
+    fun normalizeGenres(raw: String): String {
+        if (raw.isBlank()) return ""
+        val canonical = LinkedHashSet<String>()
+        for ((re, label) in GENRE_RULES) {
+            if (re.containsMatchIn(raw)) canonical += label
+        }
+        if (canonical.isNotEmpty()) return canonical.joinToString(", ")
+        return raw.split(',', '/', '|', '&')
+            .map { it.trim() }
+            .filter { it.length > 1 }
+            .distinct()
+            .joinToString(", ")
+    }
+
+    /** Normalizes Xtream rating to a 10-point scale (converting rating_5based * 2 when 10-point rating is absent). */
+    fun normalizeRating(rating: String, rating5: String): String {
+        val r10 = rating.replace(',', '.').toDoubleOrNull()
+        if (r10 != null && r10 > 0.0) return String.format(Locale.US, "%.1f", r10.coerceAtMost(10.0))
+        val r5 = rating5.replace(',', '.').toDoubleOrNull()
+        if (r5 != null && r5 > 0.0) {
+            val scaled = if (r5 <= 5.0) r5 * 2.0 else r5.coerceAtMost(10.0)
+            return String.format(Locale.US, "%.1f", scaled)
+        }
+        return ""
+    }
+
+    fun parseVodStreams(
+        body: String,
+        base: String,
+        user: String,
+        pass: String,
+        catTitles: Map<String, String> = emptyMap()
+    ): List<Item> =
         parseObjectList(body).mapNotNull { o ->
             val id = str(o, "stream_id")
             val name = str(o, "name")
             if (id.isEmpty() || name.isEmpty()) return@mapNotNull null
             val ext = cleanExt(str(o, "container_extension"), "mp4")
             val adult = boolOf(o, "is_adult")
+            val catId = firstCatId(o)
+            val year = str(o, "year").take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+                ?: str(o, "releaseDate").ifEmpty { str(o, "release_date") }.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+                ?: Tags.parse(name).year
+            val genre = normalizeGenres(str(o, "genre"))
+                .ifEmpty { genresFromCategory(catTitles[catId].orEmpty()) }
             Item(
                 kind = "vod",
                 id = id,
                 name = name,
                 cmd = buildMovieUrl(base, user, pass, id, ext),
-                cat = firstCatId(o),
+                cat = catId,
                 num = 0,
                 locked = false,
                 img = str(o, "stream_icon"),
-                rating = str(o, "rating").ifEmpty { str(o, "rating_5based") },
+                year = year,
+                rating = normalizeRating(str(o, "rating"), str(o, "rating_5based")),
+                genre = genre,
                 added = formatAdded(str(o, "added")),
                 adult = adult
             )
         }
 
-    fun parseSeries(body: String, catPrefix: String = SERIES_PREFIX): List<Item> =
+    fun parseSeries(
+        body: String,
+        catPrefix: String = SERIES_PREFIX,
+        catTitles: Map<String, String> = emptyMap()
+    ): List<Item> =
         parseObjectList(body).mapNotNull { o ->
             val rawId = str(o, "series_id")
             val name = str(o, "name")
             if (rawId.isEmpty() || name.isEmpty()) return@mapNotNull null
             val rawCat = firstCatId(o)
-            val year = str(o, "releaseDate").take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
-                ?: str(o, "year")
+            val catId = if (rawCat.isNotEmpty()) catPrefix + rawCat else ""
+            val year = str(o, "releaseDate").ifEmpty { str(o, "release_date") }.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+                ?: str(o, "year").take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+                ?: Tags.parse(name).year
+            val catTitle = catTitles[catId] ?: catTitles[rawCat].orEmpty()
+            val genre = normalizeGenres(str(o, "genre"))
+                .ifEmpty { genresFromCategory(catTitle) }
             Item(
                 kind = "vod",
                 id = SERIES_PREFIX + rawId,
                 name = name,
                 cmd = "",
-                cat = if (rawCat.isNotEmpty()) catPrefix + rawCat else "",
+                cat = catId,
                 num = -1,
                 locked = false,
                 img = str(o, "cover"),
                 desc = str(o, "plot"),
                 year = year,
-                rating = str(o, "rating").ifEmpty { str(o, "rating_5based") },
-                genre = str(o, "genre"),
+                rating = normalizeRating(str(o, "rating"), str(o, "rating_5based")),
+                genre = genre,
                 pid = rawId,
                 added = formatAdded(str(o, "last_modified")),
                 cast = str(o, "cast"),
@@ -550,6 +700,8 @@ class Xtream(private val store: Store) {
 
     private val log = ArrayDeque<String>()
     private val vodCache = ConcurrentHashMap<String, XtreamParser.VodDetails>()
+    @Volatile private var allowedFormats: List<String> = emptyList()
+    @Volatile private var preferredLiveFormat: String = ""
 
     private fun base(): String = XtreamParser.normalizeServerUrl(store.xtUrl)
     private fun user(): String = store.xtUser.trim()
@@ -570,6 +722,8 @@ class Xtream(private val store: Store) {
 
     fun reset() {
         vodCache.clear()
+        allowedFormats = emptyList()
+        preferredLiveFormat = ""
         synchronized(log) { log.clear() }
     }
 
@@ -581,18 +735,28 @@ class Xtream(private val store: Store) {
 
     fun mask(url: String): String = XtreamParser.maskUrl(url, user(), pass())
 
+    private fun liveCandidates(i: Item): List<Pair<String, String>> =
+        XtreamParser.liveUrlCandidates(
+            base = base(),
+            user = user(),
+            pass = pass(),
+            streamId = i.id,
+            allowedOutputFormats = allowedFormats,
+            preferredFormat = preferredLiveFormat,
+            itemCmd = i.cmd
+        )
+
     /**
      * Playable URL for an Xtream item with automatic format fallback:
-     * - Live channels: try 0 = .ts, try 1 = .m3u8 (HLS), try 2 = bare /{user}/{pass}/{id} (legacy XC panels).
+     * - Live channels: ordered by learned working format, then player_api.php allowed_output_formats
+     *   (preferring .m3u8 HLS when allowed, then .ts, bare /{user}/{pass}/{id}, and /{user}/{pass}/{id}.m3u8).
      * - VOD movies: try 0 = item.cmd (.ext from API), try 1 = alternate container (.mp4 <-> .mkv).
      */
     fun link(i: Item, from: Int = 0): Pair<String, Int> {
         if (i.kind == "itv") {
-            return when (from) {
-                0 -> (i.cmd.ifBlank { XtreamParser.buildLiveUrl(base(), user(), pass(), i.id, "ts") }) to 0
-                1 -> XtreamParser.buildLiveUrl(base(), user(), pass(), i.id, "m3u8") to 1
-                else -> XtreamParser.buildLiveUrl(base(), user(), pass(), i.id, "") to 2
-            }
+            val cands = liveCandidates(i)
+            val idx = from.coerceIn(0, (cands.size - 1).coerceAtLeast(0))
+            return cands[idx].first to idx
         }
         if (from == 1 && i.cmd.isNotBlank()) {
             val dot = i.cmd.lastIndexOf('.')
@@ -605,7 +769,41 @@ class Xtream(private val store: Store) {
         return i.cmd to 0
     }
 
-    fun linkTries(i: Item): Int = if (i.kind == "itv") 3 else 2
+    fun linkTries(i: Item): Int = if (i.kind == "itv") liveCandidates(i).size else 2
+
+    /** Remembers which live stream format worked on this Xtream server so subsequent channel zaps start on it. */
+    fun rememberLiveTry(i: Item, used: Int) {
+        if (i.kind != "itv") return
+        val tag = liveCandidates(i).getOrNull(used)?.second ?: return
+        if (tag in setOf("m3u8", "ts", "bare", "bare_m3u8")) {
+            preferredLiveFormat = tag
+        }
+    }
+
+    /** Reads the first 2 KB of a live stream with Xtream player headers, following redirects. Never throws. */
+    fun probe(url: String): Stalker.Probe = try {
+        val req = Request.Builder().url(url).apply {
+            streamHeaders().forEach { (k, v) -> header(k, v) }
+        }.build()
+        val c = http.newBuilder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .build()
+        c.newCall(req).execute().use { r ->
+            val bytes = r.body?.byteStream()?.use { s ->
+                val b = ByteArray(2048); var n = 0
+                while (n < b.size) {
+                    val k = s.read(b, n, b.size - n)
+                    if (k < 0) break
+                    n += k
+                }
+                b.copyOf(n)
+            }
+            Stalker.Probe(r.code, r.header("Content-Type"), bytes, r.request.url.toString())
+        }
+    } catch (e: Exception) {
+        Stalker.Probe(null, null, null, url, e.javaClass.simpleName)
+    }
 
     /** XMLTV guide URL for external/bulk EPG consumers. */
     fun xmltvUrl(): String = XtreamParser.buildXmltvUrl(base(), user(), pass())
@@ -638,7 +836,10 @@ class Xtream(private val store: Store) {
 
     /** Checks the account (user_info.auth == 1, active, not expired) before loading catalogs. */
     fun checkAccount(): Result<XtreamParser.AccountInfo> = runCatching {
-        XtreamParser.parseAccount(fetch(api(), "auth"))
+        XtreamParser.parseAccount(fetch(api(), "auth")).also { info ->
+            allowedFormats = info.allowedOutputFormats
+            note("allowed_formats=" + info.allowedOutputFormats.joinToString(","))
+        }
     }
 
     fun liveCats(): List<Cat> = XtreamParser.parseCategories(fetch(api("get_live_categories"), "live_cats"))
@@ -658,29 +859,31 @@ class Xtream(private val store: Store) {
         return cats.flatMap { c -> runCatching { liveStreams(c.id) }.getOrDefault(emptyList()) }.distinctBy { it.key }
     }
 
-    fun vodStreams(catId: String = ""): List<Item> {
+    fun vodStreams(catId: String = "", catTitles: Map<String, String> = emptyMap()): List<Item> {
         val extra = if (catId.isBlank()) "" else "&category_id=${XtreamParser.enc(catId)}"
-        return XtreamParser.parseVodStreams(fetch(api("get_vod_streams", extra), "vod_streams($catId)"), base(), user(), pass())
+        return XtreamParser.parseVodStreams(fetch(api("get_vod_streams", extra), "vod_streams($catId)"), base(), user(), pass(), catTitles)
     }
 
     /** Bulk fetch all VOD movies in one request, falling back to per-category only if bulk returns empty. */
     fun allVodStreams(cats: List<Cat>): List<Item> {
-        val bulk = runCatching { vodStreams() }.getOrDefault(emptyList())
+        val titles = cats.associate { it.id to it.title }
+        val bulk = runCatching { vodStreams(catTitles = titles) }.getOrDefault(emptyList())
         if (bulk.isNotEmpty() || cats.isEmpty()) return bulk
-        return cats.flatMap { c -> runCatching { vodStreams(c.id) }.getOrDefault(emptyList()) }.distinctBy { it.key }
+        return cats.flatMap { c -> runCatching { vodStreams(c.id, titles) }.getOrDefault(emptyList()) }.distinctBy { it.key }
     }
 
-    fun series(catId: String = ""): List<Item> {
+    fun series(catId: String = "", catTitles: Map<String, String> = emptyMap()): List<Item> {
         val rawCat = catId.removePrefix(XtreamParser.SERIES_PREFIX)
         val extra = if (rawCat.isBlank()) "" else "&category_id=${XtreamParser.enc(rawCat)}"
-        return XtreamParser.parseSeries(fetch(api("get_series", extra), "series($rawCat)"))
+        return XtreamParser.parseSeries(fetch(api("get_series", extra), "series($rawCat)"), catTitles = catTitles)
     }
 
     /** Bulk fetch all series in one request, falling back to per-category only if bulk returns empty. */
     fun allSeries(cats: List<Cat>): List<Item> {
-        val bulk = runCatching { series() }.getOrDefault(emptyList())
+        val titles = cats.associate { it.id to it.title }
+        val bulk = runCatching { series(catTitles = titles) }.getOrDefault(emptyList())
         if (bulk.isNotEmpty() || cats.isEmpty()) return bulk
-        return cats.flatMap { c -> runCatching { series(c.id) }.getOrDefault(emptyList()) }.distinctBy { it.key }
+        return cats.flatMap { c -> runCatching { series(c.id, titles) }.getOrDefault(emptyList()) }.distinctBy { it.key }
     }
 
     /** Seasons and episodes for one series via get_series_info (episodes populated inline on each SeasonRef). */
