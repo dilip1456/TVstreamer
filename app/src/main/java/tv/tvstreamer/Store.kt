@@ -48,6 +48,10 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
                     if (mac.isEmpty() && o.optString("mac").isNotEmpty()) mac = o.optString("mac")
                     if (serial.isEmpty() && o.optString("serial").isNotEmpty()) serial = o.optString("serial")
                     if (password.isEmpty() && o.optString("pw").isNotEmpty()) password = o.optString("pw")
+                    if (o.optString("source_type").isNotEmpty() && sec.getString("source_type", null) == null) sourceType = o.optString("source_type")
+                    if (xtUrl.isEmpty() && o.optString("xt_url").isNotEmpty()) xtUrl = o.optString("xt_url")
+                    if (xtUser.isEmpty() && o.optString("xt_user").isNotEmpty()) xtUser = o.optString("xt_user")
+                    if (xtPass.isEmpty() && o.optString("xt_pass").isNotEmpty()) xtPass = o.optString("xt_pass")
                 }
             }
         }
@@ -59,6 +63,10 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
             .put("mac", mac)
             .put("serial", serial)
             .put("pw", password)
+            .put("source_type", sourceType)
+            .put("xt_url", xtUrl)
+            .put("xt_user", xtUser)
+            .put("xt_pass", xtPass)
             .toString()
         runCatching { internalCfg.writeText(json) }
         runCatching {
@@ -86,19 +94,19 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     /** "stalker" (default, MAC-based portal) or "xtream" (Xtream Codes API: server + user + pass). */
     var sourceType: String
         get() = sec.getString("source_type", "stalker") ?: "stalker"
-        set(v) { sec.edit().putString("source_type", v).commit() }
+        set(v) { sec.edit().putString("source_type", v).commit(); saveConfig() }
 
     var xtUrl: String
         get() = sec.getString("xt_url", "") ?: ""
-        set(v) { sec.edit().putString("xt_url", v.trim()).commit() }
+        set(v) { sec.edit().putString("xt_url", XtreamParser.normalizeServerUrl(v)).commit(); saveConfig() }
 
     var xtUser: String
         get() = sec.getString("xt_user", "") ?: ""
-        set(v) { sec.edit().putString("xt_user", v.trim()).commit() }
+        set(v) { sec.edit().putString("xt_user", v.trim()).commit(); saveConfig() }
 
     var xtPass: String
         get() = sec.getString("xt_pass", "") ?: ""
-        set(v) { sec.edit().putString("xt_pass", v.trim()).commit() }
+        set(v) { sec.edit().putString("xt_pass", v.trim()).commit(); saveConfig() }
 
     var hidden: Set<String>
         get() = p.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
@@ -558,7 +566,9 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
         val resume = resumeArray().let { a -> (0 until a.length()).map { a.getJSONObject(it).toString() } }
         val last = runCatching { JSONObject(p.getString("lastep", "{}") ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getJSONObject(it).toString() } } }.getOrDefault(emptyMap())
         val secrets = if (!withSecrets) emptyMap() else mapOf(
-            "portal" to portal, "mac" to mac, "serial" to serial, "pw" to password, "tmdb" to tmdbKey, "omdb" to omdbKey,
+            "portal" to portal, "mac" to mac, "serial" to serial, "pw" to password,
+            "source_type" to sourceType, "xt_url" to xtUrl, "xt_user" to xtUser, "xt_pass" to xtPass,
+            "tmdb" to tmdbKey, "omdb" to omdbKey,
             "gemini" to geminiKey, "osub" to osKey, "subdl" to subdlKey
         ).filterValues { it.isNotEmpty() }
         return SyncLocal(
@@ -598,6 +608,10 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
                 put("mac", mac) { mac = it }
                 put("serial", serial) { serial = it }
                 put("pw", password) { password = it }
+                put("source_type", sourceType) { sourceType = it }
+                put("xt_url", xtUrl) { xtUrl = it }
+                put("xt_user", xtUser) { xtUser = it }
+                put("xt_pass", xtPass) { xtPass = it }
                 put("tmdb", tmdbKey) { tmdbKey = it }
                 put("omdb", omdbKey) { omdbKey = it }
                 put("gemini", geminiKey) { geminiKey = it }
@@ -638,7 +652,29 @@ class Store(ctx: Context, val profile: String = ProfileIds.MAIN) {
     fun cacheFile(name: String): File = fileOf(name)
     /** A folder in the app's cache (Android may clear it; everything there can be fetched again). */
     fun cacheDir(name: String): File = File(appCtx.cacheDir, name)
-    fun cacheDelete(name: String) { runCatching { fileOf(name).delete() } }
+    fun cacheDelete(name: String) {
+        runCatching {
+            val f = fileOf(name)
+            f.delete()
+            File(f.path + ".bak").delete()
+            File(f.path + ".tmp").delete()
+        }
+    }
+
+    /** Wipe all cached catalog, live, EPG, hero, and index files (preserving config.json). */
+    fun wipeCaches() {
+        val keep = setOf("config.json")
+        for (d in listOf(dir, ownDir).distinct()) {
+            runCatching {
+                d.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name !in keep) f.delete()
+                }
+            }
+        }
+        runCatching {
+            for (n in listOf("live.json", "live.json.bak", "live.json.tmp")) File(mirrorDir, n).delete()
+        }
+    }
     fun cacheRead(name: String): String? =
         runCatching { fileOf(name).takeIf { it.exists() }?.readText() }.getOrNull()
 }

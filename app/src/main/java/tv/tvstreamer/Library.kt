@@ -99,19 +99,23 @@ class Library(private val repo: Repo) {
 
     /** Settings: wipe this account's saved catalog and reload from scratch (same provider, or right after switching
      * provider / source type). Use when a portal looks stuck, half-loaded, or mixed with an old provider's titles. */
+    private fun isXtream(): Boolean = repo.store.sourceType == "xtream"
+
     fun clearAndReload() {
+        current?.cancel(); indexJob?.cancel(); loading = false; indexing = false; note = ""; loadingCat = ""
         owner = ""   // forces the next account() check to look like a change, even if the provider is unchanged
         all = emptyList(); byCat = emptyMap(); catMix = emptyMap(); knownKeys.clear(); indexes = CatalogIndexes()
         poolMemo.clear(); cardMemo.clear(); catNext.clear(); catEnd.clear(); catTotal.clear(); fewSpent.clear()
-        diskLoaded = false; refreshedAt = 0; version++
+        emptyPages.clear(); queued.clear(); catRefreshedAt.clear()
+        diskLoaded = false; refreshedAt = 0; complete = false; stopped = false; sessionPages = 0; version++
         runCatching { db().clear() }
-        repo.vodCats = emptyList(); repo.channels = emptyList(); repo.liveCats = emptyList(); repo.clearRows()
-        repo.store.cacheDelete("vod.json")
+        repo.store.wipeCaches()
         // Favourites, history, hidden, saved catalogs, Swipe state, marks, sort/language picks: all point at the old
         // catalog, so a real "start over with a new provider" clears those too, not just the titles.
         repo.store.wipePersonalData()
         AdultContent.marks = emptySet(); PrivateSeen.clear(repo.store)
-        scope.launch { repo.api.reset(); repo.load(force = true) }
+        repo.resetForWipe()
+        scope.launch { repo.load(force = true) }
     }
     private val knownKeys = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     @Volatile private var indexes = CatalogIndexes()
@@ -188,6 +192,7 @@ class Library(private val repo: Repo) {
     private fun gap(): Long = if (fast) 100L + kotlin.random.Random.nextLong(151) else pageGap()
 
     fun countCatalog(): String {
+        if (isXtream()) return "Xtream catalog is already counted"
         fast = true
         if (counting.isNotEmpty()) return "Already counting"
         if (stopped) return "Loading is stopped. Resume it first"
@@ -316,6 +321,7 @@ class Library(private val repo: Repo) {
     /** A language choice: fetch the newest page of the newly selected languages' categories (cached data is kept). */
     fun ensure(tab: String = "", langs: Set<String>? = null, @Suppress("UNUSED_PARAMETER") force: Boolean = false) {
         start()
+        if (isXtream()) return
         indexKick()
         loadMarked()
         weekKick()
@@ -330,7 +336,8 @@ class Library(private val repo: Repo) {
 
     /** Shows the saved copy at once; the portal is contacted only when the cache is missing or stale. */
     fun start() {
-        if (repo.store.portal.isBlank()) return
+        val xtMode = isXtream()
+        if (xtMode) { if (!repo.xt.configured()) return } else { if (repo.store.portal.isBlank()) return }
         val who = account()
         if (owner != who) {
             all = emptyList(); byCat = emptyMap(); catMix = emptyMap(); complete = false; refreshedAt = 0; diskLoaded = false
@@ -339,6 +346,10 @@ class Library(private val repo: Repo) {
         }
         job("start") {
             if (!diskLoaded) runCatching { readDisk() }.onFailure { android.util.Log.w("TVstreamer", "catalog cache read failed", it) }
+            if (xtMode) {
+                if (hasData) repo.vodCats.forEach { catEnd += it.id }
+                return@job
+            }
             if (repo.vodCats.isEmpty()) return@job
             val now = System.currentTimeMillis()
             if (hasData && isFresh(now)) { indexKick(); weekKick(); return@job }   // zero portal calls on open (the indexer starts later, gently)
@@ -349,17 +360,18 @@ class Library(private val repo: Repo) {
     }
 
     /** Begin reading the on-disk catalog as soon as the app starts, without waiting for Repo.load(). */
-    fun preload() { if (repo.store.portal.isNotBlank()) start() }
+    fun preload() { if ((isXtream() && repo.xt.configured()) || (!isXtream() && repo.store.portal.isNotBlank())) start() }
 
     /** Older titles for the tab's languages: next pages of the categories whose fetched titles are the newest. */
     fun more(tab: String = "", langs: Set<String>? = null, pages: Int = MORE_PAGES) {
+        if (isXtream()) return
         val l = langs ?: langsAll()
         if (l.isEmpty()) return
         job("more") { morePages(l, tab, pages) }
     }
 
     fun fewResults(tab: String, langs: Set<String>, cards: Int) {
-        if (cards >= FEW || stopped) return
+        if (isXtream() || cards >= FEW || stopped) return
         val k = tab + "|" + langs.sorted().joinToString(",")
         val spent = fewSpent[k] ?: 0
         if (spent >= FEW_BUDGET) return
@@ -370,7 +382,7 @@ class Library(private val repo: Repo) {
     @Volatile private var sweepSpent = 0
     @Volatile private var sweepAt = 0L
     /** Whether every category of the picked languages is fully saved (search then needs no portal at all). */
-    fun fullySaved(): Boolean { val l = langsAll(); return l.isNotEmpty() && wantedCats(l).all { it.id in catEnd } }
+    fun fullySaved(): Boolean = if (isXtream()) hasData else { val l = langsAll(); l.isNotEmpty() && wantedCats(l).all { it.id in catEnd } }
 
     /**
      * 1.69 search sweep: a few more pages of the picked-language categories in the background, so the saved catalog
@@ -500,7 +512,7 @@ class Library(private val repo: Repo) {
         // categories, and the explicit "Load more titles in background" / "Count the whole catalog" actions load more.
         // 2.13.4: the saved catalog grows quietly in the background (idle only: nothing plays, Live TV not open or loading,
         // a page every 1.5 to 3.5 s, 400 pages a day), so filters and rows have a large list to work from
-        if (stopped || repo.store.portal.isBlank() || indexJob?.isActive == true) return
+        if (isXtream() || stopped || repo.store.portal.isBlank() || indexJob?.isActive == true) return
         indexJob = scope.launch {
             delay(20_000)   // let start-up and the first screen settle (a TV box is slow while it draws the first screens)
             if (!diskLoaded || repo.vodCats.isEmpty() || langsAll().isEmpty()) return@launch
@@ -578,6 +590,7 @@ class Library(private val repo: Repo) {
                     return@job
                 }
             }
+            if (isXtream()) return@job
             // 2.15.8: three pages in one go, so a load-more adds about 3x the titles per wait
             repeat(MORE_PAGES) { if (id !in catEnd) { if (!fetchCat(id, front = false)) return@job } }
         }
@@ -594,6 +607,7 @@ class Library(private val repo: Repo) {
      * category every 10 minutes. The saved titles stay on screen meanwhile.
      */
     fun refreshCat(id: String): String {
+        if (isXtream()) { ingestXtream(force = true); return "Refreshing Xtream catalog…" }
         val now = System.currentTimeMillis()
         val wait = catRefreshWait(id, now)
         if (wait > 0) return "Refreshed a moment ago. To keep your provider happy, try again in ${(wait + 59_999) / 60_000} min."
@@ -630,6 +644,11 @@ class Library(private val repo: Repo) {
 
     /** Settings > Refresh library: re-reads page 1 of the selected categories, at most once every 10 minutes. */
     fun requestManual(): String {
+        if (isXtream()) {
+            stopped = false
+            repo.refreshLists { ingestXtream(force = true) }
+            return "Refreshing Xtream catalog in the background"
+        }
         val now = System.currentTimeMillis()
         val wait = policy.manualWait(now)
         if (wait > 0) return "Refreshed a moment ago. To keep your provider happy, the next refresh is possible in ${(wait + 59_999) / 60_000} min."
@@ -825,21 +844,43 @@ class Library(private val repo: Repo) {
      * (Seasons / Stalker.episodes has no Xtream counterpart yet; opening a series from this source shows no episodes
      * until that is wired).
      */
-    fun ingestXtream() {
+    fun ingestXtream(force: Boolean = false) {
         if (repo.store.sourceType != "xtream" || !repo.xt.configured()) return
         job("xtream") {
-            runCatching {
-                val vc = repo.xt.vodCats()
-                val sc = repo.xt.seriesCats()
-                val vodItems = vc.flatMap { c -> runCatching { repo.xt.vodStreams(c.id) }.getOrDefault(emptyList()) }
-                val seriesItems = sc.flatMap { c -> runCatching { repo.xt.series(c.id) }.getOrDefault(emptyList()) }
-                val cats = vc + sc
+            loading = true
+            loadingCat = "Xtream catalog"
+            try {
+                val vc = runCatching { repo.xt.vodCats() }.getOrDefault(emptyList())
+                val sc = runCatching { repo.xt.seriesCats() }.getOrDefault(emptyList())
+                val vodItems = runCatching { repo.xt.allVodStreams(vc) }.getOrDefault(emptyList())
+                val seriesItems = runCatching { repo.xt.allSeries(sc) }.getOrDefault(emptyList())
+                val cats = (vc + sc).distinctBy { it.id }
                 repo.vodCats = cats
                 runCatching { repo.store.cacheWrite("vod.json", catsJson(cats).toString()) }
                 val items = (vodItems + seriesItems).distinctBy { it.key }
-                runCatching { db().insert(items, ::searchWords) }
+                val d = db()
+                if (force) runCatching { d.clear() }
+                runCatching { d.insert(items, ::searchWords) }
+                owner = account()
+                refreshedAt = System.currentTimeMillis()
+                complete = true
+                diskLoaded = true
+                catEnd.clear()
+                cats.forEach { catEnd += it.id }
+                catTotal.clear()
+                items.groupingBy { it.cat }.eachCount().forEach { (k, n) -> if (k.isNotEmpty()) catTotal[k] = n }
+                totalsVer++
+                writeTotals()
+                writeMeta()
                 publish(items)
-            }.onFailure { android.util.Log.w("TVstreamer", "xtream catalog load failed", it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("TVstreamer", "xtream catalog load failed", e)
+            } finally {
+                loading = false
+                loadingCat = ""
+            }
         }
     }
 

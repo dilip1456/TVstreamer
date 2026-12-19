@@ -372,6 +372,17 @@ object Images {
             .build().also { loader = it }
     }
 
+    /** Wipe Coil memory and disk caches (used on Clear & reload / provider switch). */
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    fun clear(ctx: Context) {
+        runCatching {
+            val l = loader ?: get(ctx)
+            l.memoryCache?.clear()
+            l.diskCache?.clear()
+        }
+        runCatching { ctx.applicationContext.cacheDir.resolve("img").deleteRecursively() }
+    }
+
     /** 2.12: fetch posters into the disk cache before they scroll into view (not decoded, so no memory or UI cost). */
     fun prefetch(ctx: Context, urls: List<String>) {
         val l = get(ctx)
