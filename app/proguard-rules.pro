@@ -14,3 +14,10 @@
 -dontwarn com.google.api.client.**
 -dontwarn org.joda.time.**
 -dontwarn com.google.crypto.tink.util.KeysDownloader
+
+# Media3 media source factories & extractors (DefaultMediaSourceFactory loads factories via reflection)
+-keep class androidx.media3.exoplayer.hls.HlsMediaSource$Factory { <init>(...); }
+-keep class androidx.media3.exoplayer.dash.DashMediaSource$Factory { <init>(...); }
+-keep class androidx.media3.exoplayer.rtsp.RtspMediaSource$Factory { <init>(...); }
+-keep class androidx.media3.exoplayer.smoothstreaming.SsMediaSource$Factory { <init>(...); }
+-keep class androidx.media3.extractor.** implements androidx.media3.extractor.Extractor { <init>(...); }

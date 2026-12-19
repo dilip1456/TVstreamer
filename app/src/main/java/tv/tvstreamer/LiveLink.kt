@@ -59,13 +59,29 @@ object LiveLink {
 
     enum class Format { HLS, TS, MP4, DASH, HTML, JSON, EMPTY, UNKNOWN }
 
+    /** True when [b] contains MPEG-TS sync bytes (0x47) at 188-byte (TS) or 192-byte (M2TS) stride, even mid-packet. */
+    private fun hasTsSync(b: ByteArray): Boolean {
+        if (b.isEmpty()) return false
+        if (b[0] == 0x47.toByte() && (b.size < 189 || b[188] == 0x47.toByte())) return true
+        for (stride in intArrayOf(188, 192)) {
+            if (b.size < stride * 2 + 1) continue
+            val limit = minOf(b.size - stride * 2, stride)
+            for (off in 0 until limit) {
+                if (b[off] == 0x47.toByte() && b[off + stride] == 0x47.toByte() && b[off + stride * 2] == 0x47.toByte()) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     /** What a stream really is, from its first bytes (wins) or its Content-Type. */
     fun sniff(contentType: String?, head: ByteArray?): Format {
         val b = head ?: ByteArray(0)
         val text = String(b, 0, minOf(b.size, 64), Charsets.ISO_8859_1).trimStart('\uFEFF', ' ', '\r', '\n', '\t')
         when {
             text.startsWith("#EXTM3U") -> return Format.HLS
-            b.isNotEmpty() && b[0] == 0x47.toByte() && (b.size < 189 || b[188] == 0x47.toByte()) -> return Format.TS
+            hasTsSync(b) -> return Format.TS
             b.size >= 8 && String(b, 4, 4, Charsets.ISO_8859_1) in setOf("ftyp", "moof", "styp") -> return Format.MP4
             text.startsWith("<?xml") && "MPD" in String(b, Charsets.ISO_8859_1) -> return Format.DASH
             text.startsWith("<", true) -> return Format.HTML
@@ -73,11 +89,11 @@ object LiveLink {
         }
         val ct = contentType.orEmpty().lowercase()
         return when {
-            "mpegurl" in ct -> Format.HLS
+            "mpegurl" in ct || "m3u" in ct -> Format.HLS
             "mp2t" in ct || "mpeg-ts" in ct -> Format.TS
             "mp4" in ct -> Format.MP4
             "dash" in ct -> Format.DASH
-            "html" in ct -> Format.HTML
+            "html" in ct || ct.startsWith("text/") -> Format.HTML
             "json" in ct -> Format.JSON
             b.isEmpty() -> Format.EMPTY
             else -> Format.UNKNOWN

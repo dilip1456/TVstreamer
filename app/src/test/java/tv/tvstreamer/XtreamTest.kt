@@ -234,4 +234,36 @@ class XtreamTest {
         assertEquals("9.0", item.rating)
         assertEquals("Thriller, Mystery", item.genre)
     }
+
+    @Test
+    fun liveUrlCandidatesIncludesBareTsFallback() {
+        val c = XtreamParser.liveUrlCandidates("http://host:8080", "u", "p", "42", listOf("m3u8", "ts"))
+        assertTrue(c.any { it.first == "http://host:8080/u/p/42.ts" && it.second == "bare_ts" })
+        val pref = XtreamParser.liveUrlCandidates("http://host:8080", "u", "p", "42", listOf("m3u8", "ts"), preferredFormat = "bare_ts")
+        assertEquals("http://host:8080/u/p/42.ts", pref[0].first)
+        assertEquals("bare_ts", pref[0].second)
+    }
+
+    @Test
+    fun liveLinkSniffDetectsMidPacketTsM2tsAndTextErrorPages() {
+        // Mid-packet 188-byte MPEG-TS starting at offset 47 with application/octet-stream
+        val tsBuf = ByteArray(1024)
+        tsBuf[47] = 0x47
+        tsBuf[47 + 188] = 0x47
+        tsBuf[47 + 376] = 0x47
+        assertEquals(LiveLink.Format.TS, LiveLink.sniff("application/octet-stream", tsBuf))
+
+        // Mid-packet 192-byte M2TS starting at offset 12
+        val m2tsBuf = ByteArray(1024)
+        m2tsBuf[12] = 0x47
+        m2tsBuf[12 + 192] = 0x47
+        m2tsBuf[12 + 384] = 0x47
+        assertEquals(LiveLink.Format.TS, LiveLink.sniff("application/octet-stream", m2tsBuf))
+
+        // Plain-text error page (not starting with '<' or '{') must be rejected as non-stream (HTML)
+        assertEquals(LiveLink.Format.HTML, LiveLink.sniff("text/plain; charset=utf-8", "Unauthorized user".toByteArray()))
+
+        // HLS playlist
+        assertEquals(LiveLink.Format.HLS, LiveLink.sniff("application/vnd.apple.mpegurl", "#EXTM3U\n#EXT-X-VERSION:3".toByteArray()))
+    }
 }

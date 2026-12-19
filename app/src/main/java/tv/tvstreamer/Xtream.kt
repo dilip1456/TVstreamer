@@ -131,12 +131,13 @@ object XtreamParser {
                 "ts" -> "$norm/live/$u/$p/$streamId.ts"
                 "bare" -> "$norm/$u/$p/$streamId"
                 "bare_m3u8" -> "$norm/$u/$p/$streamId.m3u8"
+                "bare_ts" -> "$norm/$u/$p/$streamId.ts"
                 else -> buildLiveUrl(base, user, pass, streamId, "m3u8")
             }
         }
-        val order = ArrayList<String>(5)
+        val order = ArrayList<String>(6)
         val pref = preferredFormat.trim().lowercase(Locale.US)
-        if (pref in setOf("m3u8", "ts", "bare", "bare_m3u8")) order += pref
+        if (pref in setOf("m3u8", "ts", "bare", "bare_m3u8", "bare_ts")) order += pref
         if (allowed.isNotEmpty() && "m3u8" !in allowed && "ts" in allowed) {
             order += "ts"; order += "m3u8"
         } else {
@@ -144,6 +145,7 @@ object XtreamParser {
         }
         order += "bare"
         order += "bare_m3u8"
+        order += "bare_ts"
 
         val out = ArrayList<Pair<String, String>>(5)
         val seen = HashSet<String>()
@@ -775,7 +777,7 @@ class Xtream(private val store: Store) {
     fun rememberLiveTry(i: Item, used: Int) {
         if (i.kind != "itv") return
         val tag = liveCandidates(i).getOrNull(used)?.second ?: return
-        if (tag in setOf("m3u8", "ts", "bare", "bare_m3u8")) {
+        if (tag in setOf("m3u8", "ts", "bare", "bare_m3u8", "bare_ts")) {
             preferredLiveFormat = tag
         }
     }

@@ -64,10 +64,17 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.common.util.TimestampAdjuster
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -106,11 +113,35 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
+private const val LIVE_TS_FLAGS =
+    DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+
 /** Tuned extractors for IPTV live streams: allow non-IDR keyframes, detect access units, and search further for TS sync/PCR. */
 internal fun liveExtractorsFactory(): DefaultExtractorsFactory = DefaultExtractorsFactory()
-    .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS)
+    .setTsExtractorFlags(LIVE_TS_FLAGS)
     .setTsExtractorTimestampSearchBytes(TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES * 4)
     .setConstantBitrateSeekingEnabled(true)
+
+/**
+ * Single-extractor MPEG-TS factory: Media3's BundledExtractorsAdapter skips extractor.sniff() when
+ * ExtractorsFactory returns exactly 1 extractor, allowing live IPTV TS streams that start mid-packet
+ * or have non-aligned initial bytes to lock onto 0x47 sync instead of throwing ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED.
+ */
+internal fun forcedTsExtractorsFactory(): ExtractorsFactory = ExtractorsFactory {
+    arrayOf(
+        TsExtractor(
+            TsExtractor.MODE_SINGLE_PMT,
+            TimestampAdjuster(0),
+            DefaultTsPayloadReaderFactory(LIVE_TS_FLAGS),
+            TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES * 4
+        )
+    )
+}
+
+internal fun isHlsUrl(url: String): Boolean {
+    val l = url.lowercase(Locale.US)
+    return ".m3u8" in l || "extension=m3u8" in l || "type=m3u8" in l || "/hls/" in l
+}
 
 /** Give the player a hint when the URL does not end in a recognisable extension (e.g. live.php?...&extension=m3u8). */
 internal fun mediaItemFor(url: String, force: Int = 0): MediaItem {
@@ -118,11 +149,34 @@ internal fun mediaItemFor(url: String, force: Int = 0): MediaItem {
     val mime = when {
         force == 1 -> MimeTypes.APPLICATION_M3U8
         force == 2 -> MimeTypes.VIDEO_MP2T
-        ".m3u8" in l || "extension=m3u8" in l || "type=m3u8" in l || "/hls/" in l -> MimeTypes.APPLICATION_M3U8
+        isHlsUrl(url) -> MimeTypes.APPLICATION_M3U8
         ".mpd" in l || "extension=mpd" in l -> MimeTypes.APPLICATION_MPD
         else -> null
     }
     return MediaItem.Builder().setUri(url).apply { if (mime != null) setMimeType(mime) }.build()
+}
+
+/**
+ * Builds the exact MediaSource for live playback:
+ * - force == 1 or HLS URL -> explicit HlsMediaSource.Factory (no reflection, TS flags passed into DefaultHlsExtractorFactory)
+ * - force == 2 -> explicit ProgressiveMediaSource with 1-element TsExtractor factory (bypasses sniff() for raw/mid-packet MPEG-TS)
+ * - otherwise -> DefaultMediaSourceFactory with liveExtractorsFactory()
+ */
+internal fun liveMediaSource(dsFactory: DataSource.Factory, url: String, force: Int = 0): MediaSource {
+    val item = mediaItemFor(url, force)
+    return when {
+        force == 1 || (force == 0 && isHlsUrl(url)) ->
+            HlsMediaSource.Factory(dsFactory)
+                .setExtractorFactory(DefaultHlsExtractorFactory(LIVE_TS_FLAGS, true))
+                .setAllowChunklessPreparation(true)
+                .createMediaSource(item)
+        force == 2 ->
+            ProgressiveMediaSource.Factory(dsFactory, forcedTsExtractorsFactory())
+                .createMediaSource(item)
+        else ->
+            DefaultMediaSourceFactory(dsFactory, liveExtractorsFactory())
+                .createMediaSource(item)
+    }
 }
 
 private fun friendly(e: PlaybackException): String {
@@ -245,6 +299,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     val hideShowFr = remember { FocusRequester() }
 
     val http = remember(repo.store.sourceType) { OkHttpDataSource.Factory(streamHttp).setUserAgent(if (repo.store.sourceType == "xtream") Xtream.PLAYER_UA else UA) }
+    val dsFactory = remember(http) { DefaultDataSource.Factory(ctx, http) }
     // Live: the preview in the channel list may already be playing this channel; take its stream over (no second wait)
     val startAt = start.coerceIn(0, (initial.size - 1).coerceAtLeast(0))
     val adopted = remember { initial.getOrNull(startAt)?.takeIf { it.kind == "itv" }?.let { LivePreviewHub.claim(it.key) } }
@@ -459,19 +514,38 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
             val notStream = fmt == LiveLink.Format.HTML || fmt == LiveLink.Format.JSON || fmt == LiveLink.Format.EMPTY || (code != null && code >= 400)
             val maxTries = if (isXt) repo.xt.linkTries(ch) else repo.api.linkTries(ch)
+            val effectiveMime = if (mimeTry > 0) mimeTry else if (isHlsUrl(url)) 1 else 0
+            val diag = buildString {
+                append(why)
+                if (code != null) append(" · HTTP ").append(code)
+                p?.contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }?.let { append(" · ").append(it) }
+                if (fmt != null && fmt != LiveLink.Format.UNKNOWN) append(" (").append(fmt.name).append(")")
+            }
             when {
-                force > 0 && (force != mimeTry || (p != null && p.finalUrl != url)) && formatTries < 2 && p != null -> {
+                force > 0 && (force != effectiveMime || (p != null && p.finalUrl != url && formatTries == 0)) && formatTries < 2 && p != null -> {
                     formatTries++; mimeTry = force; LinkDiag.learnFormat(ch.key, force)
                     lastUrl = p.finalUrl
-                    exo.setMediaItem(mediaItemFor(p.finalUrl, force)); exo.prepare(); exo.playWhenReady = true
+                    exo.setMediaSource(liveMediaSource(dsFactory, p.finalUrl, force)); exo.prepare(); exo.playWhenReady = true
                 }
                 isXt && notStream && strategyTries < maxTries && linkUsed + 1 < maxTries -> {
                     strategyTries++; autoRetries = 0; formatTries = 0; mimeTry = 0; linkFrom = linkUsed + 1; attempt++
                 }
-                force == 0 && !notStream && parse && mimeTry < 2 && url.isNotEmpty() && formatTries < 2 -> {
-                    formatTries++; mimeTry++
-                    val target = p?.finalUrl?.ifBlank { url } ?: url
-                    exo.setMediaItem(mediaItemFor(target, mimeTry)); exo.prepare(); exo.playWhenReady = true
+                !notStream && parse && url.isNotEmpty() && formatTries < 2 -> {
+                    val nextMime = when {
+                        effectiveMime == 1 && mimeTry != 2 -> 2
+                        mimeTry == 0 -> 2
+                        mimeTry == 2 && !isHlsUrl(url) -> 1
+                        else -> 0
+                    }
+                    if (nextMime > 0) {
+                        formatTries++; mimeTry = nextMime
+                        val target = p?.finalUrl?.ifBlank { url } ?: url
+                        exo.setMediaSource(liveMediaSource(dsFactory, target, nextMime)); exo.prepare(); exo.playWhenReady = true
+                    } else if (strategyTries < maxTries && linkUsed + 1 < maxTries) {
+                        strategyTries++; autoRetries = 0; formatTries = 0; mimeTry = 0; linkFrom = linkUsed + 1; attempt++
+                    } else {
+                        err = friendly(error) + "\n" + diag
+                    }
                 }
                 isXt && strategyTries < maxTries && linkUsed + 1 < maxTries -> {
                     strategyTries++; autoRetries = 0; formatTries = 0; mimeTry = 0; linkFrom = linkUsed + 1; attempt++
@@ -484,7 +558,7 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 strategyTries < maxTries && linkUsed + 1 < maxTries -> {
                     strategyTries++; autoRetries = 0; formatTries = 0; mimeTry = 0; linkFrom = linkUsed + 1; attempt++
                 }
-                else -> err = friendly(error) + "\n" + why
+                else -> err = friendly(error) + "\n" + diag
             }
         }
     }
@@ -610,7 +684,11 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             // Headers are read now so a token obtained during link() is included.
             http.setDefaultRequestProperties(repo.streamHeaders())
             lastUrl = url
-            exo.setMediaItem(mediaItemFor(url, mimeTry))
+            if (item.kind == "itv") {
+                exo.setMediaSource(liveMediaSource(dsFactory, url, mimeTry))
+            } else {
+                exo.setMediaItem(mediaItemFor(url, mimeTry))
+            }
             exo.prepare()
             if (item.kind == "vod") {
                 val (p, d) = repo.store.resumeInfo(item)

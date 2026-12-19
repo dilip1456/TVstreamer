@@ -596,11 +596,12 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
         androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(streamHttp)
             .setUserAgent(if (repo.store.sourceType == "xtream") Xtream.PLAYER_UA else UA)
     }
+    val dsFactory = remember(http) { androidx.media3.datasource.DefaultDataSource.Factory(ctx, http) }
     val exo = remember(http) {
         androidx.media3.exoplayer.ExoPlayer.Builder(ctx)
             // Start after half a second of data instead of the default 2.5 s: the small preview shows up sooner
             .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(2000, 6000, 400, 800).build())
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, http), liveExtractorsFactory()))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dsFactory, liveExtractorsFactory()))
             .build().apply { volume = if (sound) 1f else 0f }
     }
     var tryIdx by remember(ch.key) { mutableIntStateOf(0) }
@@ -624,14 +625,19 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
                 val parse = error.cause is androidx.media3.exoplayer.source.UnrecognizedInputFormatException ||
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
                     error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                if (parse && mimeTry == 0 && curUrl.isNotEmpty() && !isHlsUrl(curUrl)) {
+                    mimeTry = 2
+                    exo.setMediaSource(liveMediaSource(dsFactory, curUrl, 2)); exo.prepare(); exo.playWhenReady = true
+                    return
+                }
                 if (isXt && curUsed + 1 < repo.xt.linkTries(curCh)) {
                     mimeTry = 0
                     tryIdx = curUsed + 1
                     return
                 }
-                if (parse && mimeTry < 2 && curUrl.isNotEmpty()) {
-                    mimeTry++
-                    exo.setMediaItem(mediaItemFor(curUrl, mimeTry)); exo.prepare(); exo.playWhenReady = true
+                if (parse && mimeTry != 1 && curUrl.isNotEmpty()) {
+                    mimeTry = 1
+                    exo.setMediaSource(liveMediaSource(dsFactory, curUrl, 1)); exo.prepare(); exo.playWhenReady = true
                     return
                 }
                 onState("Preview error: " + error.errorCodeName)
@@ -659,7 +665,7 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
         } else {
             curUrl = url; curUsed = got.second
             http.setDefaultRequestProperties(repo.streamHeaders())
-            exo.setMediaItem(mediaItemFor(url, mimeTry)); exo.prepare(); exo.playWhenReady = true
+            exo.setMediaSource(liveMediaSource(dsFactory, url, mimeTry)); exo.prepare(); exo.playWhenReady = true
             LivePreviewHub.current = LivePreviewHub.Live(exo, ch.key, url, got.second)
         }
     }
