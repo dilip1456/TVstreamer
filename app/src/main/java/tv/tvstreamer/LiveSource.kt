@@ -69,6 +69,11 @@ class LiveSource(
     private fun readable(text: String?): Snapshot? =
         text?.let { t -> runCatching { decode(t) }.getOrNull() }?.takeIf { it.items.isNotEmpty() }
 
+    /** Wipe in-memory snapshot so the next read/fetch starts fresh (used on Clear & reload / provider switch). */
+    fun clear() {
+        synchronized(lock) { snap = null; diskRead = false }
+    }
+
     /** True when a channel list is on the device (Live TV can open with no portal call). */
     fun hasSaved(): Boolean = local()?.items?.isNotEmpty() == true
 
