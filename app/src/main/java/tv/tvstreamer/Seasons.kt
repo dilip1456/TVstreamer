@@ -55,7 +55,7 @@ object SeasonPlan {
  *  - one fetch per series / season at a time (a second caller waits for it and gets the saved answer);
  *  - at most 2 season requests queued app-wide (the portal client itself sends one request at a time).
  */
-class Seasons(private val api: Stalker, private val dir: File, private val now: () -> Long = System::currentTimeMillis) {
+class Seasons(private val api: Stalker, private val dir: File, private val now: () -> Long = System::currentTimeMillis, private val xt: Xtream? = null, private val isXtream: () -> Boolean = { false }) {
     companion object {
         const val LIST_AGE = 24 * 3600_000L
         const val EPS_AGE = 12 * 3600_000L
@@ -106,7 +106,7 @@ class Seasons(private val api: Stalker, private val dir: File, private val now: 
         lock(series.key).withLock {
             val s = read(series)
             if (!force && s != null && s.seasons.isNotEmpty() && SeasonPlan.fresh(s.t, now(), LIST_AGE)) return@withLock SeasonPlan.order(s.seasons)
-            val l = kotlinx.coroutines.runInterruptible { api.seasonList(series) }
+            val l = kotlinx.coroutines.runInterruptible { if (isXtream() && xt != null) xt.seriesSeasons(series) else api.seasonList(series) }
             if (l.isEmpty() && s != null && s.seasons.isNotEmpty()) return@withLock SeasonPlan.order(s.seasons)
             // Keep the saved episodes of seasons that are still there
             val ids = l.map { it.id }.toSet()
@@ -149,6 +149,12 @@ class Seasons(private val api: Stalker, private val dir: File, private val now: 
         if (cur.none { it.key == ep.key }) return null
         val n = SeasonPlan.next(l, ref.name) ?: return null
         return EpisodeOrder.sort(episodes(series, n)).firstOrNull()
+    }
+
+    /** Wipe cached seasons/episodes from memory and disk (used on Clear & reload / provider switch). */
+    fun clear() {
+        mem.clear()
+        runCatching { dir.listFiles()?.forEach { it.delete() } }
     }
 
     /** All saved episodes (seasons fetched so far), sorted. */

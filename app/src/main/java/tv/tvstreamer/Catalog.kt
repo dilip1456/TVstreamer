@@ -1367,7 +1367,25 @@ fun DetailScreen(repo: Repo, item: Item, play: (List<Item>, Int) -> Unit, onBack
         mutableStateOf(if (versions.size > 1) VersionPick.default(versions, repo.store.sort(verPref, ""), inProgress) ?: item else item)
     }
     val meta = rememberMeta(cur)
-    val shownItem = cur.withMeta(meta)
+    val xtVodInfo by produceState<XtreamParser.VodDetails?>(null, cur.key) {
+        if (repo.store.sourceType == "xtream" && !cur.isSeries && cur.kind == "vod") {
+            value = withContext(Dispatchers.IO) { repo.xt.vodInfo(cur) }
+        }
+    }
+    val enrichedCur = remember(cur, xtVodInfo) {
+        val v = xtVodInfo ?: return@remember cur
+        cur.copy(
+            desc = cur.desc.ifBlank { v.desc },
+            cast = cur.cast.ifBlank { v.cast },
+            director = cur.director.ifBlank { v.director },
+            genre = cur.genre.ifBlank { v.genre },
+            year = cur.year.ifBlank { v.year },
+            rating = cur.rating.ifBlank { v.rating },
+            length = cur.length.ifBlank { v.length },
+            img = cur.img.ifBlank { v.img }
+        )
+    }
+    val shownItem = enrichedCur.withMeta(meta)
     val name = HeroTitle.display(cur.name, meta?.title?.ifEmpty { null }, episode = cur.isEpisode() || cur.isEpisodeLike())
     // Seasons first (saved list = instant chips), then only the season being looked at (saved per season on disk)
     var refs by remember(cur.key) { mutableStateOf(if (cur.isSeries && !cur.id.startsWith("grp:")) repo.seasons.cached(cur).orEmpty() else emptyList()) }

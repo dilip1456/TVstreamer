@@ -29,10 +29,28 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     val xt = Xtream(store)
     /** Lets Library (same package) feed Xtream's channel list through the normal Live TV pipeline. */
     fun ingestLive(cats: List<Cat>, items: List<Item>) = setLive(cats, items)
+    /** Stream headers for ExoPlayer playback, matching the active source type. */
+    fun streamHeaders(): Map<String, String> = if (store.sourceType == "xtream") xt.streamHeaders() else api.streamHeaders()
+    /** Recent network/API replies for Settings > Portal Replies / Stream log. */
+    fun debugLog(): String = if (store.sourceType == "xtream") xt.debugLog() else api.debugLog()
+    /** Resets all in-memory state, disk caches, image/HTTP caches for Clear & reload / provider switch. */
+    fun resetForWipe() {
+        api.reset(); xt.reset()
+        live.clear(); epg.clear(); seasons.clear()
+        LiveLinkCache.clear()
+        Images.clear(ctx)
+        runCatching { Net.portal.connectionPool.evictAll() }
+        vodCats = emptyList(); liveCats = emptyList(); channels = emptyList(); rawChannels = emptyList()
+        rawByKey = emptyMap(); rawSource = null; liveModels.clear(); liveModelLast = LiveModel.EMPTY
+        clearRows(); searchCache.clear()
+        fetchedAt = 0L; listsAt = 0L; localShown = false
+        hidden = emptySet(); favs = emptyList(); chNames = emptyMap(); folders = FolderSet()
+        vodOrder = emptyList(); liveOrder = emptyList()
+    }
     /** Movies / series of the selected languages, loaded in the background (see Library). */
     val lib = Library(this)
     /** Series seasons / episodes, saved on disk per series and season and fetched one season at a time. */
-    val seasons = Seasons(api, store.cacheDir("seasons"))
+    val seasons = Seasons(api, store.cacheDir("seasons"), xt = xt, isXtream = { store.sourceType == "xtream" })
 
     // 1.72: lib.preload() moved to the end of the constructor (it started a background job that read fields not set yet)
     init { AdultContent.marks = store.adultMarks; AdultContent.off = store.adultOff; Tmdb.init(ctx, store.tmdbKey, store.omdbKey, profile); Gemini.useKey(store.geminiKey) }
@@ -118,16 +136,33 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     private suspend fun loadNow(force: Boolean) = withContext(Dispatchers.IO) {
         if (store.sourceType == "xtream") {
             if (!xt.configured()) { status = "Open Settings and enter the Xtream server, username and password"; return@withContext }
-            if (channels.isNotEmpty() && vodCats.isNotEmpty() && !force && System.currentTimeMillis() - fetchedAt < 86_400_000L) return@withContext
-            status = "Downloading from the provider…"
+            openLocal()
+            lib.start()
+            val due = live.due()
+            val needLive = force || channels.isEmpty() || due
+            val needVod = force || vodCats.isEmpty() || !lib.hasData || due
+            if (!needLive && !needVod) return@withContext
+            if (channels.isEmpty()) status = "Connecting to Xtream provider…"
             runCatching {
-                xt.checkAccount().getOrThrow()
-                val liveCats = xt.liveCats()
-                val liveItems = liveCats.flatMap { c -> runCatching { xt.liveStreams(c.id) }.getOrDefault(emptyList()) }
-                if (liveItems.isNotEmpty()) ingestLive(liveCats, liveItems)
-                lib.ingestXtream()
+                val acct = xt.checkAccount().getOrThrow()
+                if (needLive) {
+                    liveFetching = true
+                    liveStep = LiveSource.Step.CATEGORIES.label
+                    val s = try {
+                        live.fetch(
+                            step = { step -> liveStep = step.label; if (channels.isEmpty()) status = "Downloading channel list… (${step.label})" },
+                            onCats = { cats -> if (cats.isNotEmpty()) liveCats = cats }
+                        )
+                    } finally { liveFetching = false; liveStep = "" }
+                    rawSource = s.items
+                    setLive(s.cats, s.items)
+                    listsAt = s.at
+                    bg.launch { kotlinx.coroutines.delay(2500); runCatching { epg.want(channels.take(80).map { it.id }.filter { it.isNotBlank() }) } }
+                }
+                if (needVod) lib.ingestXtream(force = force)
                 fetchedAt = System.currentTimeMillis()
-                status = ""
+                status = acct.summary()
+                bg.launch { kotlinx.coroutines.delay(4000); if (status == acct.summary()) status = "" }
             }.onFailure { e -> status = "Could not load from the provider: ${e.message ?: e.javaClass.simpleName}" }
             return@withContext
         }
@@ -268,8 +303,9 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     /** The channel list on the device (live.json): read once, kept in memory; get_genres / get_all_channels only via [fetch]. */
     val live = LiveSource(
         object : LivePortal {
-            override fun liveCats() = api.liveCats()
-            override fun channels() = api.channels()
+            @Volatile private var lastXtCats: List<Cat> = emptyList()
+            override fun liveCats(): List<Cat> = if (store.sourceType == "xtream") xt.liveCats().also { lastXtCats = it } else api.liveCats()
+            override fun channels(): List<Item> = if (store.sourceType == "xtream") xt.allLiveStreams(lastXtCats) else api.channels()
         },
         object : LiveDisk {
             override fun read() = store.cacheRead("live.json") ?: store.mirrorRead("live.json")
@@ -410,7 +446,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     /** Best guess from the category name: does this VOD category hold series? */
     private val seriesCatMemo = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     @Volatile private var seriesCatsAny: Pair<List<Cat>, Boolean> = emptyList<Cat>() to false
-    fun isSeriesCat(c: Cat) = seriesCatMemo.getOrPut(c.title) { SERIES_CAT.containsMatchIn(c.title) }
+    fun isSeriesCat(c: Cat) = c.id.startsWith(XtreamParser.SERIES_PREFIX) || seriesCatMemo.getOrPut(c.title) { SERIES_CAT.containsMatchIn(c.title) }
     fun hasSeriesCats(): Boolean {
         val cats = vodCats
         seriesCatsAny.let { (l, v) -> if (l === cats) return v }
@@ -750,6 +786,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
      * to slow down. Results are kept in the saved catalog, so the next search finds them offline.
      */
     fun portalSearch(q: String, pages: Int = 3, onPage: ((Int, List<Item>) -> Unit)? = null): List<Item> {
+        if (store.sourceType == "xtream") return emptyList()
         val toks = q.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         val core = toks.filter { it !in STOP }
         if (core.isEmpty()) return emptyList()
@@ -789,8 +826,13 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
 
     /** Now / next, loaded only for the channels on screen (see EpgLoader). */
     // Guide: cached on disk and shown at once, refreshed in the background (1.53)
-    val epg = EpgLoader({ id -> api.shortEpg(id) }, { api.linkBusy.get() > 0 },
-        fetchDay = { id -> api.dayEpg(id) }, fetchBulk = { api.bulkEpg() }, load = { store.cacheRead("epg.json") }, save = { store.cacheWrite("epg.json", it) })
+    val epg = EpgLoader(
+        { id -> if (store.sourceType == "xtream") xt.shortEpg(id) else api.shortEpg(id) },
+        { store.sourceType != "xtream" && api.linkBusy.get() > 0 },
+        fetchDay = { id -> if (store.sourceType == "xtream") xt.dayEpg(id) else api.dayEpg(id) },
+        fetchBulk = { if (store.sourceType == "xtream") emptyMap() else api.bulkEpg() },
+        load = { store.cacheRead("epg.json") },
+        save = { store.cacheWrite("epg.json", it) })
 
     /** Current Live TV mode: "" = Default (every channel not hidden), else a custom mode's name. */
     var liveMode by mutableStateOf(LiveModes.DEFAULT)
