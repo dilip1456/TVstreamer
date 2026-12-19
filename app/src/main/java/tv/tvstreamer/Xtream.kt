@@ -136,3 +136,41 @@ class Xtream(private val store: Store) {
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
     }
 }
+
+/**
+ * Reseller Xtream panels (Shamel-style) tend to name categories with decorative banner
+ * junk ("══❤══ VIP ══❤══", "✦NEW✦", "01. USA", "||| SPORTS |||") and repeat the same
+ * content under two or three near-identical names. This cleans the display name and
+ * folds duplicates (by cleaned name) into one category, so rows don't show a messy,
+ * randomly-ordered wall of near-duplicate shelves.
+ */
+object XtreamCatClean {
+    private val junk = Regex("[\\u2000-\\u206F\\u2190-\\u2BFF\\u25A0-\\u25FF\\u2700-\\u27BF\\uD83C\\uDF00-\\uDFFF\\uD83D\\uDC00-\\uDE4F\\uD83D\\uDE80-\\uDEFF]")
+    private val leadingNumber = Regex("^\\s*[\\[(]?\\d{1,3}[.):\\]-]\\s*")
+    private val edges = Regex("^[^A-Za-z0-9]+|[^A-Za-z0-9]+$")
+    private val spaces = Regex("\\s+")
+
+    fun displayName(raw: String): String {
+        var s = junk.replace(raw, " ")
+        s = leadingNumber.replace(s, "")
+        s = edges.replace(s, "")
+        s = spaces.replace(s, " ").trim()
+        return s.ifBlank { raw.trim() }
+    }
+
+    private fun key(name: String) = displayName(name).lowercase()
+
+    /** Cleaned, de-duplicated categories (alphabetical) + a map from every original category_id to the id that survived. */
+    fun clean(cats: List<Cat>): Pair<List<Cat>, Map<String, String>> {
+        val byKey = LinkedHashMap<String, Cat>()
+        val remap = HashMap<String, String>()
+        for (c in cats) {
+            val k = key(c.title)
+            if (k.isEmpty()) { remap[c.id] = c.id; continue }   // pure-decoration name: leave it (still browsable), just unclean
+            val kept = byKey[k]
+            if (kept == null) byKey[k] = Cat(c.id, displayName(c.title), c.locked)
+            remap[c.id] = (byKey[k] ?: c).id
+        }
+        return byKey.values.sortedBy { it.title.lowercase() } to remap
+    }
+}

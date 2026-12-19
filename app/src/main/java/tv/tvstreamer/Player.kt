@@ -112,6 +112,7 @@ private fun mediaItemFor(url: String, force: Int = 0): MediaItem {
         force == 2 -> MimeTypes.VIDEO_MP2T
         ".m3u8" in l || "extension=m3u8" in l || "type=m3u8" in l || "/hls/" in l -> MimeTypes.APPLICATION_M3U8
         ".mpd" in l || "extension=mpd" in l -> MimeTypes.APPLICATION_MPD
+        "/live/" in l && ".ts" in l -> MimeTypes.VIDEO_MP2T   // Xtream live: skip sniffing, go straight to the TS extractor
         else -> null
     }
     return MediaItem.Builder().setUri(url).apply { if (mime != null) setMimeType(mime) }.build()
@@ -585,7 +586,10 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, ch.sub == "off")
                 .build()
             // Headers are read now so a token obtained during link() is included.
-            http.setDefaultRequestProperties(repo.api.streamHeaders())
+            // Xtream panels don't expect Stalker's cookie/MAG-device/Bearer headers: a plain
+            // request (just the player's UA, set on the factory) is what they're built for.
+            if (repo.store.sourceType != "xtream") http.setDefaultRequestProperties(repo.api.streamHeaders())
+            else http.setDefaultRequestProperties(emptyMap())
             lastUrl = url
             exo.setMediaItem(mediaItemFor(url, mimeTry))
             exo.prepare()

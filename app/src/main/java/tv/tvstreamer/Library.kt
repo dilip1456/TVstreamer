@@ -564,6 +564,11 @@ class Library(private val repo: Repo) {
 
     /** A category grid / row ran out of saved titles: its next page. */
     fun moreInCat(id: String) {
+        // Xtream has no paging: ingestXtream() already pulled every title in every category up front,
+        // so there is nothing more to fetch and asking the (unconfigured, Stalker-only) portal API here
+        // used to retry and time out on every scroll-to-end. catEnd already covers every Xtream id, but
+        // guard here too in case a row reaches this before ingestXtream has run.
+        if (repo.store.sourceType == "xtream") { catEnd += id; return }
         job("cat:$id") {
             // 2.12: the saved titles come first (instant, from the database); the portal is asked only when they run out
             var offset = byCat[id]?.size ?: 0
@@ -833,12 +838,17 @@ class Library(private val repo: Repo) {
                 val sc = repo.xt.seriesCats()
                 val vodItems = vc.flatMap { c -> runCatching { repo.xt.vodStreams(c.id) }.getOrDefault(emptyList()) }
                 val seriesItems = sc.flatMap { c -> runCatching { repo.xt.series(c.id) }.getOrDefault(emptyList()) }
-                val cats = vc + sc
+                // Clean the reseller panel's category names and fold duplicates/near-duplicates into one
+                // shelf each, instead of showing them in whatever messy, random order the panel returns.
+                val (cats, remap) = XtreamCatClean.clean(vc + sc)
                 repo.vodCats = cats
                 runCatching { repo.store.cacheWrite("vod.json", catsJson(cats).toString()) }
-                val items = (vodItems + seriesItems).distinctBy { it.key }
+                val items = (vodItems + seriesItems)
+                    .map { if (it.cat in remap) it.copy(cat = remap.getValue(it.cat)) else it }
+                    .distinctBy { it.key }
                 runCatching { db().insert(items, ::searchWords) }
                 publish(items)
+                cats.forEach { catEnd += it.id }   // everything for this account loaded in this one pass: no paging to do
             }.onFailure { android.util.Log.w("TVstreamer", "xtream catalog load failed", it) }
         }
     }
