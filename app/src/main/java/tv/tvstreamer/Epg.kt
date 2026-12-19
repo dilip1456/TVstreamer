@@ -267,6 +267,14 @@ class EpgLoader(private val fetch: (String) -> Map<String, List<Prog>>, private 
         saver = scope.launch { delay(15_000); runCatching { save(Epg.encode(HashMap(guide), clock())) } }
     }
 
+    /** Wipe in-memory guide state (used on Clear & reload / provider switch). */
+    fun clear() {
+        debounce?.cancel(); worker?.cancel(); saver?.cancel()
+        guide.clear(); noGuide.clear(); failed.clear()
+        wanted = emptyList(); dayWanted = emptyList(); priority = emptySet()
+        bulkNext = 0L; bulkWorked = false; restored = false; pausedUntil = 0L
+    }
+
     /** Programmes of a channel id (may be stale or empty). */
     fun of(id: String): List<Prog> = guide[id]?.progs.orEmpty()
 
