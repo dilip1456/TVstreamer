@@ -63,6 +63,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.common.util.TimestampAdjuster
 import androidx.media3.datasource.DataSource
@@ -311,8 +312,20 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             x.setHandleAudioBecomingNoisy(true)
         } ?: run {
         val extractors = liveExtractorsFactory()
+        // A quicker first frame: start playback once ~0.8s is buffered (default 2.5s) instead of waiting
+        // longer than the picture actually needs; keep the normal rebuffer threshold so a real stall still
+        // builds a proper cushion before resuming, and leave min/max buffer at their defaults (unrelated to
+        // start latency, and lowering them would make live streams more stutter-prone on a slow connection).
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                800,
+                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+            ).build()
         ExoPlayer.Builder(ctx, DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, http), extractors))
+            .setLoadControl(loadControl)
             .setSeekBackIncrementMs(SEEK_MS)
             .setSeekForwardIncrementMs(SEEK_MS)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
