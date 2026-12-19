@@ -699,6 +699,12 @@ object LiveLinkCache {
     private class Entry(val link: Pair<String, Int>, val at: Long)
     private val map = java.util.concurrent.ConcurrentHashMap<String, Entry>()
     fun clear() { map.clear() }
+    /** Peek without consuming: lets a prefetcher skip a neighbour it (or someone else) already warmed. */
+    fun has(key: String): Boolean {
+        val e = map[key] ?: return false
+        if (System.currentTimeMillis() - e.at < TTL_MS) return true
+        map.remove(key); return false
+    }
     fun put(key: String, link: Pair<String, Int>) {
         if (map.size > 8) map.clear()
         map[key] = Entry(link, System.currentTimeMillis())

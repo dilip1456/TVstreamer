@@ -95,8 +95,11 @@ private const val HIDE_AFTER_MS = 5_000L
 internal val streamHttp: OkHttpClient by lazy {
     Net.portal.newBuilder()
         .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 6 })
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        // A dead/offline channel used to hang on connect for the full 15s, per retry attempt, before
+        // failing over - several of those in a row is what "keeps circling" looks like. A live server
+        // that's actually up answers in well under this; cut it down so a dead one fails fast instead.
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .retryOnConnectionFailure(true)
@@ -738,7 +741,31 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         val step = LiveLink.skipStep(zapDir, skipped) ?: return@LaunchedEffect
         skipIn = true
         delay(2_500)
-        if (err.isNotEmpty() && dialog == null && !panel) { skipped++; skipIn = false; go(idx + step) }
+        if (err.isNotEmpty() && dialog == null && !panel) {
+            skipped++; skipIn = false
+            if (repo.chOn(item)) repo.toggleCh(item)   // dead on this pass through: hide it so browsing doesn't hit it again
+            go(idx + step)
+        }
+    }
+
+    // Browsing a category is almost always sequential: keep the next and previous channel's link
+    // warm (a real create_link request for Stalker, free for Xtream) so zapping that direction lands
+    // on a cache hit instead of a fresh request - that wait is most of what "keeps circling" looks like.
+    LaunchedEffect(idx) {
+        if (item.kind != "itv" || list.size <= 1) return@LaunchedEffect
+        delay(500)   // let this channel's own link request go first; don't compete with it for the portal/network
+        for (step in intArrayOf(1, -1)) {
+            val n = list.getOrNull((idx + step + list.size) % list.size) ?: continue
+            if (n.kind != "itv" || n.key == item.key || LiveLinkCache.has(n.key)) continue
+            launch {
+                runCatching {
+                    val link = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                        if (repo.store.sourceType == "xtream") repo.xt.link(n, 0) else repo.api.link(n, 0)
+                    }
+                    if (link.first.isNotEmpty()) LiveLinkCache.put(n.key, link)
+                }
+            }
+        }
     }
 
     // Position ticker + periodic resume save.
