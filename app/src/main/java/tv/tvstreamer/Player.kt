@@ -114,8 +114,13 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private const val LIVE_TS_FLAGS =
-    DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+// FLAG_ALLOW_NON_IDR_KEYFRAMES makes the payload reader treat non-IDR frames as random-access points.
+// A handful of budget IPTV encoders never send a true IDR and need that to play at all - but on an
+// ordinary, correctly-encoded channel it makes the decoder key off incomplete reference frames, which
+// shows up as picture flashing/strobing. So it's reserved for the raw-TS escape hatch (force == 2,
+// reached only after normal playback has already failed), not applied to every channel up front.
+private const val LIVE_TS_FLAGS = DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+private const val LIVE_TS_FLAGS_FALLBACK = LIVE_TS_FLAGS or DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
 
 /** Tuned extractors for IPTV live streams: allow non-IDR keyframes, detect access units, and search further for TS sync/PCR. */
 internal fun liveExtractorsFactory(): DefaultExtractorsFactory = DefaultExtractorsFactory()
@@ -133,7 +138,7 @@ internal fun forcedTsExtractorsFactory(): ExtractorsFactory = ExtractorsFactory 
         TsExtractor(
             TsExtractor.MODE_SINGLE_PMT,
             TimestampAdjuster(0),
-            DefaultTsPayloadReaderFactory(LIVE_TS_FLAGS),
+            DefaultTsPayloadReaderFactory(LIVE_TS_FLAGS_FALLBACK),
             TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES * 4
         )
     )
