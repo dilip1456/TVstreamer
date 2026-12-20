@@ -769,6 +769,8 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     }
 
     // Position ticker + periodic resume save.
+    var stallLastPos = -1L
+    var stallSince = 0L
     LaunchedEffect(Unit) {
         var n = 0
         while (true) {
@@ -777,6 +779,22 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
             dur = exo.duration.let { if (it == C.TIME_UNSET || it < 0) 0 else it }
             buffered = exo.bufferedPosition
             if (++n % 20 == 0) saveNow()
+
+            // Live picture-freeze watchdog: some channels never throw a parse error - they just
+            // decode one frame and sit on it (a stream missing proper reference/IDR frames).
+            // ExoPlayer still reports "playing" there, so the only tell is the position not
+            // moving. Treat that the same way a container-parsing error is treated: escalate
+            // once to the raw-TS fallback (which allows non-IDR keyframes) and re-prepare.
+            if (cur.kind == "itv" && playing && !buffering) {
+                if (pos == stallLastPos) {
+                    if (stallSince == 0L) stallSince = System.currentTimeMillis()
+                    else if (mimeTry < 2 && lastUrl.isNotEmpty() && System.currentTimeMillis() - stallSince > 4_000) {
+                        stallSince = 0L
+                        mimeTry++
+                        exo.setMediaItem(mediaItemFor(lastUrl, mimeTry)); exo.prepare(); exo.playWhenReady = true
+                    }
+                } else { stallSince = 0L; stallLastPos = pos }
+            } else { stallSince = 0L; stallLastPos = pos }
         }
     }
 
