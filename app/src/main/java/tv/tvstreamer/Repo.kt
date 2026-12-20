@@ -138,6 +138,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
             if (!xt.configured()) { status = "Open Settings and enter the Xtream server, username and password"; return@withContext }
             openLocal()
             lib.start()
+            lib.ensureDiskLoaded()   // so hasData reflects the real cache, not "nothing read yet"
             val due = live.due()
             val needLive = force || channels.isEmpty() || due
             val needVod = force || vodCats.isEmpty() || !lib.hasData || due
@@ -172,6 +173,7 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
         }
         openLocal()
         lib.start()       // the saved catalog appears now; a stale one refreshes in the background
+        lib.ensureDiskLoaded()   // same race as the Xtream branch above: don't decide needVod before the cache is actually read
         // 1.70: channels / categories are asked again only once a day (or first run / forced), silently in the background.
         // 1.72: the channel list and the movie / series categories are refreshed separately (a missing vod.json no
         // longer re-asks the whole channel list on every start).

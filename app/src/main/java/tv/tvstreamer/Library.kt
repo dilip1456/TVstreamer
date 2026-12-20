@@ -888,6 +888,16 @@ class Library(private val repo: Repo) {
         }
     }
 
+    /**
+     * start() reads the on-disk catalog inside its own fire-and-forget job() - fine for the indexing
+     * work that follows, but Repo.loadNow() was checking hasData/vodCats right after calling start()
+     * to decide whether a network refresh is even needed, before that job had gotten a chance to run.
+     * hasData was therefore false on every cold start regardless of what was actually cached, forcing
+     * a full reload every single launch. This does the disk read (or nothing, if already done) and
+     * returns once it's actually in memory, so that decision is made on real data.
+     */
+    fun ensureDiskLoaded() { if (!diskLoaded) runCatching { readDisk() }.onFailure { android.util.Log.w("TVstreamer", "catalog cache read failed", it) } }
+
     private fun readDisk() {
         diskLoaded = true
         runCatching {

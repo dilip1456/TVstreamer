@@ -626,6 +626,8 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     val navFr = remember { FocusRequester() }
     val placeholderFr = remember { FocusRequester() }
     val firstRowFr = remember { FocusRequester() }
+    val rowFrMap = remember { HashMap<String, FocusRequester>() }
+    fun rowFr(rowIdx: Int, key: String): FocusRequester = if (rowIdx == 0) firstRowFr else rowFrMap.getOrPut(key) { FocusRequester() }
     var placeholderFocused by remember { mutableStateOf(false) }
     var topBarFocused by remember { mutableStateOf(false) }
     var rootFocus by remember { mutableStateOf(true) }
@@ -867,14 +869,14 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     else -> Box(anchor.fillMaxWidth().height(1.dp))
                 }
             }
-            items(shelvesShown, key = { it.key }) { shelf ->
-                if (shelf.key == "onnow") { OnNowStrip(repo, shelf.items, hPad) { i -> play(shelf.items, i) }; return@items }
+            itemsIndexed(shelvesShown, key = { _, it -> it.key }) { rowIdx, shelf ->
+                if (shelf.key == "onnow") { OnNowStrip(repo, shelf.items, hPad) { i -> play(shelf.items, i) }; return@itemsIndexed }
                 // Lazy: a category's items are requested only when its row is composed (scrolled into view)
                 if (shelf.cat != null && shelf.loading) LaunchedEffect(shelf.key) { repo.loadRow(shelf.cat) }
                 Column {
-                if (hero != null && isTv && shelf.key == shelvesShown.firstOrNull()?.key)
+                if (hero != null && isTv && rowIdx == 0)
                     Spacer(Modifier.height((LocalConfiguration.current.screenHeightDp * 0.13f).dp.coerceAtLeast(Layout.floatTop(true) + 8.dp)))
-                Box(if (shelf.key == shelvesShown.firstOrNull()?.key) Modifier else Modifier) {
+                Box(Modifier) {
                 ShelfRow(repo, screenKey, shelf, isTv, hPad,
                     onLeftEdge = if (railOnTv) ({ SideMenu.open() }) else null,
                     onCardFocus = { SideMenu.rememberContent(it) },
@@ -890,15 +892,34 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     onMenu = { menu = shelf to it },
                     onRefresh = if (shelf.key == "ai") ({ scope.launch { Ai.refreshSuggested(repo, force = true) } }) else null,
                     onSeeAll = shelf.cat?.let { c -> { go(Screen.Grid(c, Screen.Home)) } } ?: shelf.pool?.let { p -> { go(p) } },
-                    leadFr = if (shelf.key == shelvesShown.firstOrNull()?.key) firstRowFr else null,
-                    onUp = if (shelf.key == shelvesShown.firstOrNull()?.key) ({
+                    // Every row (not just the first) gets its own requester and explicit scroll-then-focus
+                    // handling for Up/Down. A LazyColumn only composes what's near the viewport, so the
+                    // default focus search silently fails - navigation just "stops" - whenever the
+                    // neighbouring row hasn't been composed yet; scrolling to it first is what actually works.
+                    leadFr = rowFr(rowIdx, shelf.key),
+                    onUp = if (rowIdx == 0) ({
                         scope.launch {
                             runCatching { state.animateScrollToItem(0) }
                             delay(40)
                             if (hero != null) runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { navFr.requestFocus() } }
                             else runCatching { navFr.requestFocus() }
                         }
-                    }) else null
+                    }) else ({
+                        scope.launch {
+                            val prev = shelvesShown[rowIdx - 1]
+                            runCatching { state.animateScrollToItem((rowIdx - 1 + 2).coerceAtLeast(0)) }
+                            delay(70)
+                            if (runCatching { rowFr(rowIdx - 1, prev.key).requestFocus() }.isFailure) { delay(130); runCatching { rowFr(rowIdx - 1, prev.key).requestFocus() } }
+                        }
+                    }),
+                    onDown = if (rowIdx == shelvesShown.lastIndex) null else ({
+                        scope.launch {
+                            val next = shelvesShown[rowIdx + 1]
+                            runCatching { state.animateScrollToItem(rowIdx + 1 + 2) }
+                            delay(70)
+                            if (runCatching { rowFr(rowIdx + 1, next.key).requestFocus() }.isFailure) { delay(130); runCatching { rowFr(rowIdx + 1, next.key).requestFocus() } }
+                        }
+                    })
                 )
                 }
                 }
