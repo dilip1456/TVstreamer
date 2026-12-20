@@ -227,6 +227,27 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
         else { lastOk = now to ch.key; pendingPlay?.cancel(); pendingPlay = scope.launch { delay(280); playAt(ch) } }
     }
 
+    // Autorun Selector: steps through the (active-view) list on its own, giving each channel a
+    // few seconds in the preview to prove it starts. One that doesn't is hidden - same as a manual
+    // hide, so the next channel slides into the same spot - and the scan carries on; what is left
+    // once it reaches the end is only the channels that actually loaded.
+    LaunchedEffect(repo.autorunSelector) {
+        if (!repo.autorunSelector || compact) return@LaunchedEffect
+        var i = chans.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
+        while (repo.autorunSelector) {
+            val ch = chans.getOrNull(i)
+            if (ch == null) { repo.autorunSelector = false; break }
+            if (focusKey != ch.key) { focusKey = ch.key; focused = ch; lastIdx = i; focusTarget() }
+            LivePreviewHub.resultKey = null
+            val ok = kotlinx.coroutines.withTimeoutOrNull(6_000) {
+                while (LivePreviewHub.resultKey != ch.key) delay(150)
+                LivePreviewHub.resultOk
+            }
+            if (!repo.autorunSelector) break
+            if (ok == false) repo.toggleCh(ch) else i++
+        }
+    }
+
     // Back from the list opens the categories; from there Back behaves as on the other tabs (top bar, then exit)
 
     // No width animation: re-measuring the category list on every frame is what made the rail feel slow
@@ -248,6 +269,10 @@ fun LiveBrowse(repo: Repo, play: (List<Item>, Int) -> Unit, go: (Screen) -> Unit
                     SelPill("Exit channel selector", false, Modifier.focusRequester(selPillFr)) { repo.setSelector(false) }
                     listOf("active" to "Only active", "hidden" to "Only hidden", "all" to "All").forEach { (k, t) ->
                         SelPill(t, repo.selectorView == k, Modifier) { repo.selectorView = k }
+                    }
+                    SelPill(if (repo.autorunSelector) "Stop autorun" else "Autorun selector", repo.autorunSelector, Modifier) {
+                        repo.autorunSelector = !repo.autorunSelector
+                        if (repo.autorunSelector) repo.selectorView = "active"   // so a hidden channel drops out as we go, not re-visited
                     }
                 }
                 
@@ -618,6 +643,7 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
                     LiveLinkCache.put(curCh.key, curUrl to curUsed)
                     if (repo.store.sourceType == "xtream") repo.xt.rememberLiveTry(curCh, curUsed)
                 }
+                LivePreviewHub.reportResult(curCh.key, true)
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 onShown(false)
@@ -641,6 +667,7 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
                     return
                 }
                 onState("Preview error: " + error.errorCodeName)
+                LivePreviewHub.reportResult(curCh.key, false)
             }
         }
         exo.addListener(l)
@@ -662,6 +689,7 @@ private fun MiniVideo(repo: Repo, ch: Item, sound: Boolean, onState: (String) ->
         if (got == null || url.isNullOrEmpty()) {
             curUrl = ""
             onState("No stream link for this channel")
+            LivePreviewHub.reportResult(ch.key, false)
         } else {
             curUrl = url; curUsed = got.second
             http.setDefaultRequestProperties(repo.streamHeaders())
@@ -691,6 +719,10 @@ object LivePreviewHub {
         if (current?.exo === exo) current = null
         if (claimed === exo) claimed = null
     }
+    /** Last preview's final outcome (key, did it ever show a frame). Read by Autorun Selector to decide hide-or-move-on. */
+    @Volatile var resultKey: String? = null
+    @Volatile var resultOk: Boolean = false
+    fun reportResult(key: String, ok: Boolean) { resultKey = key; resultOk = ok }
 }
 
 /** The stream link the small preview already asked for, handed to the full-screen player so OK starts without a second wait. */

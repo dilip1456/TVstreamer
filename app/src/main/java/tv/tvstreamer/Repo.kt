@@ -857,7 +857,9 @@ class Repo(private val ctx: Context, val profile: String = ProfileIds.MAIN) {
     var selectorMode by mutableStateOf(false)
     /** The list view used inside the mode: active, hidden or all. */
     var selectorView by mutableStateOf("active")
-    fun setSelector(on: Boolean) { selectorMode = on; if (!on) selectorView = "active" }
+    fun setSelector(on: Boolean) { selectorMode = on; if (!on) selectorView = "active"; if (!on) autorunSelector = false }
+    /** Autorun Selector: steps through every channel on its own, hiding any that fails to load. */
+    var autorunSelector by mutableStateOf(false)
     /** Live TV list view (All channels, scroll, focused channel), kept across the player and restarts (1.53). */
     var liveView by mutableStateOf(LiveView.decode(store.sort("live_view", "")))
         private set
