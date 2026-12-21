@@ -231,15 +231,17 @@ fun Modifier.glassSurface(shape: Shape, alpha: Float = OverlayLook.PANEL_ALPHA):
         .background(Pal.Surface.copy(alpha = OverlayLook.panelAlpha(alpha)))
         .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
 
-/** Thin floating top-bar wash: darker at the top, fading out so the page or hero shows through. */
+/** Thin floating top-bar wash: darker at the top, staying a readable dark tint through the bar's
+ *  own height (where the tabs and labels actually sit) instead of fading to clear before it, then
+ *  easing toward the page or hero below it. */
 fun Modifier.chromeBar(): Modifier =
     this.background(
         Brush.verticalGradient(
             listOf(
                 Pal.Bg.copy(alpha = (OverlayLook.BAR_ALPHA + 0.18f).coerceAtMost(0.92f)),
                 Pal.Bg.copy(alpha = OverlayLook.BAR_ALPHA),
-                Pal.Bg.copy(alpha = 0.18f),
-                Color.Transparent
+                Pal.Bg.copy(alpha = 0.55f),
+                Pal.Bg.copy(alpha = 0.32f)
             )
         )
     )

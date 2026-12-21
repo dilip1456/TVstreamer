@@ -147,14 +147,10 @@ fun TopNavBar(current: String, tabs: List<TopTab>, onOpenRail: (() -> Unit)?, on
                 // The picked languages as one small chip (EN HI ...)
                 if (chips.isNotEmpty()) Text(chips.take(6).joinToString(" "), color = Pal.Text2, fontSize = Ts.CAPTION.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Pal.Soft).padding(horizontal = 8.dp, vertical = 2.dp))
-                // Loaded counts: three tiny lines that fit inside the bar's own height
-                if (pill.isNotEmpty()) {
-                    Column(Modifier.widthIn(max = 120.dp), horizontalAlignment = Alignment.End) {
-                        pill.lines().take(3).forEach { l ->
-                            Text(l, color = Pal.Dim, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Clip)
-                        }
-                    }
-                }
+                // Loaded counts used to sit here as three tiny lines, always taking up bar height.
+                // They now surface as a bottom popup (see the Notice.show call in Catalog()) instead,
+                // so the bar stays the same height whether or not something is loading. `pill` is kept
+                // as a parameter (some callers still pass it) but is no longer drawn here.
                 Box(Modifier.focusRequester(frs[tabs.size]).onFocusChanged { if (it.hasFocus) ix = tabs.size }) {
                     AvatarButton(onProfile)
                 }

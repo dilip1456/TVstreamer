@@ -636,6 +636,9 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     // released before the new row is composed and can accept it) - that is expected, not "stuck".
     var navBusy by remember { mutableStateOf(false) }
     val loadStatus = rememberLoadStatus(repo)
+    // Loaded counts used to sit in the top bar permanently; now they only show up, as a bottom
+    // popup, while titles are actually still loading (the "⟳" lead marker rememberLoadStatus adds).
+    LaunchedEffect(loadStatus) { if (loadStatus.startsWith("⟳")) Notice.show(loadStatus.replace('\n', ' ').replace("  ", " ")) }
     // TV side menu: Left on a row's first card (or the hero's Play button) opens the overlay menu
     val railOn = !AppUi.phoneNav
     val heroPlayFr = remember { FocusRequester() }
@@ -1096,7 +1099,7 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
     var fav by remember(item.key) { mutableStateOf(repo.isFav(item)) }
     val name = HeroTitle.display(item.name, meta?.title?.ifEmpty { null }, episode = item.isEpisode() || item.isEpisodeLike())
     val screenH = LocalConfiguration.current.screenHeightDp
-    val heroH = if (isTv) (screenH * 0.86f).dp.coerceAtLeast(380.dp) else 280.dp
+    val heroH = if (isTv) (screenH * 0.74f).dp.coerceAtLeast(340.dp) else 280.dp
     // A real backdrop is shown full size and sharp; with only a poster, the poster is shown crisp beside the text instead of stretched
     val backdrop = BackdropArt.distinct(meta?.backdrop, item.img)?.let { HeroArt.sharpUrl(it) }?.ifEmpty { null }
     // Full-bleed billboard on TV. Up goes to the top menu, Down reaches Play.
@@ -1145,7 +1148,7 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
                     letterSpacing = (-0.6).sp, maxLines = 2, overflow = TextOverflow.Clip)
                 MetaLine(item, meta)
                 if (item.desc.isNotEmpty()) Text(item.desc, color = Pal.Desc, fontSize = if (isTv) Ts.ROW.sp else Ts.SECONDARY.sp,
-                    maxLines = if (isTv) 3 else 2, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth(if (isTv) 0.58f else 1f))
+                    maxLines = if (isTv) 3 else 2, overflow = TextOverflow.Clip, modifier = Modifier.fillMaxWidth(if (isTv) 0.46f else 1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val heroBtnKeys: (Int) -> Modifier = { pos ->
                         Modifier.onPreviewKeyEvent { e ->
