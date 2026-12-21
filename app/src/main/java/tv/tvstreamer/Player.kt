@@ -282,6 +282,9 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
     var barOverflow by remember { mutableStateOf<List<BarAction>>(emptyList()) }
     var flash by remember { mutableStateOf("") }
     var flashTick by remember { mutableIntStateOf(0) }
+    // Seeking with the controls bar hidden: a thin progress strip instead of the full title/buttons bar
+    var seekFlash by remember { mutableStateOf(false) }
+    var seekFlashTick by remember { mutableIntStateOf(0) }
     var zapTick by remember { mutableIntStateOf(0) }
     var favTick by remember { mutableIntStateOf(0) }
     var seekSide by remember { mutableIntStateOf(0) }     // -1 / 1 while the double-tap ripple shows
@@ -452,6 +455,13 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         flash = if (ms > 0) "+${ms / 1000}s" else "−${-ms / 1000}s"
         flashTick++
     }
+    // Seeking while the controls bar is hidden: just nudge the thin progress strip, not the whole bar.
+    // Already open: leave it open and reset its own hide timer instead of adding a second indicator.
+    fun peekSeek() {
+        if (controls) { touch(); return }
+        seekFlash = true; seekFlashTick++
+    }
+    LaunchedEffect(seekFlashTick) { if (seekFlash) { delay(1200); seekFlash = false } }
     fun togglePlay() {
         if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
         if (exo.playWhenReady) exo.pause() else exo.play()
@@ -464,8 +474,8 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
         Keys.player = { a ->
             when (a) {
                 Act.PLAY_PAUSE -> { togglePlay(); if (!exo.playWhenReady) showControls(); true }
-                Act.SEEK_BACK -> { seekBy(-SEEK_MS); if (!live) showControls(true); true }
-                Act.SEEK_FWD -> { seekBy(SEEK_MS); if (!live) showControls(true); true }
+                Act.SEEK_BACK -> { seekBy(-SEEK_MS); if (!live) peekSeek(); true }
+                Act.SEEK_FWD -> { seekBy(SEEK_MS); if (!live) peekSeek(); true }
                 Act.NEXT -> { next(); true }
                 Act.CH_UP -> { go(idx + 1); true }
                 Act.PREV, Act.CH_DOWN -> { go(idx - 1); true }
@@ -955,8 +965,8 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     Key.MediaPlayPause -> { togglePlay(); true }
                     Key.MediaPlay -> { exo.play(); touch(); true }
                     Key.MediaPause -> { exo.pause(); showControls(); true }
-                    Key.MediaFastForward -> { seekBy(SEEK_MS); if (!live) showControls(true); true }
-                    Key.MediaRewind -> { seekBy(-SEEK_MS); if (!live) showControls(true); true }
+                    Key.MediaFastForward -> { seekBy(SEEK_MS); if (!live) peekSeek(); true }
+                    Key.MediaRewind -> { seekBy(-SEEK_MS); if (!live) peekSeek(); true }
                     Key.MediaNext -> { next(); true }
                     Key.ChannelUp -> { go(idx + 1); true }
                     Key.MediaPrevious, Key.ChannelDown -> { go(idx - 1); true }
@@ -1009,8 +1019,8 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         if (err.isNotEmpty()) { autoRetries = 0; linkFrom = 0; attempt++ } else showControls(); true
                     }
-                    Key.DirectionLeft -> { seekBy(-SEEK_MS); showControls(true); true }
-                    Key.DirectionRight -> { seekBy(SEEK_MS); showControls(true); true }
+                    Key.DirectionLeft -> { seekBy(-SEEK_MS); peekSeek(); true }
+                    Key.DirectionRight -> { seekBy(SEEK_MS); peekSeek(); true }
                     Key.DirectionUp, Key.DirectionDown -> {
                         when (PlayerPad.hiddenVertical(live, up = k == Key.DirectionUp)) {
                             PlayerPad.Action.ZAP_UP -> go(idx + 1)
@@ -1245,6 +1255,21 @@ fun PlayerScreen(repo: Repo, initial: List<Item>, start: Int, onBack: () -> Unit
                     compact = phone && !landscape,
                     startGuard = if (phone && !landscape) 48.dp else 0.dp
                 )
+            }
+        }
+        // Seeking with the bar hidden: just a narrow, semi-transparent progress strip near the bottom -
+        // no title, no buttons, nothing to read, so it never competes with what is playing.
+        if (seekFlash && !controls && !live) {
+            val frac = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(horizontal = if (isTv) 64.dp else 24.dp, vertical = if (isTv) 28.dp else 18.dp)
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.22f))
+            ) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(frac).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.85f)))
             }
         }
 
@@ -1697,31 +1722,31 @@ private fun TvControls(
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color(0xEE000000))))
-                .padding(start = 48.dp, end = 48.dp, top = 48.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(start = 32.dp, end = 32.dp, top = 28.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FitText((if (live && item.num > 0) "${item.num}  " else "") + (if (live) ChannelTitle.pretty(item.name) else item.name), color = Color.White,
-                fontSize = Ts.TITLE.sp, fontWeight = FontWeight.SemiBold)
+                fontSize = Ts.HEAD.sp, fontWeight = FontWeight.SemiBold)
             val sub = listOfNotNull(
                 item.season.ifEmpty { null },
                 if (list.size > 1) "${idx + 1} / ${list.size}" else null
             ).joinToString("  ·  ")
-            if (sub.isNotEmpty()) Text(sub, color = Pal.Dim, fontSize = Ts.HEAD.sp, maxLines = 1)
+            if (sub.isNotEmpty()) Text(sub, color = Pal.Dim, fontSize = Ts.CAPTION.sp, maxLines = 1)
             if (!live) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(fmt(pos), color = Color.White, fontSize = Ts.ROW.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(fmt(pos), color = Color.White, fontSize = Ts.CAPTION.sp)
                     SeekBar(pos, dur, buffered, seekFr, onSeekBy, onSeekTo, Modifier.weight(1f))
-                    Text(if (dur > 0) fmt(dur) else "--:--", color = Color.White, fontSize = Ts.ROW.sp)
+                    Text(if (dur > 0) fmt(dur) else "--:--", color = Color.White, fontSize = Ts.CAPTION.sp)
                 }
             } else {
-                Text("● LIVE", color = Pal.Live, fontSize = Ts.ROW.sp, fontWeight = FontWeight.Bold)
+                Text("● LIVE", color = Pal.Live, fontSize = Ts.CAPTION.sp, fontWeight = FontWeight.Bold)
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (list.size > 1) CtrlButton(Ic.Prev, if (live) "Previous channel" else "Previous", onPrev)
-                if (!live) CtrlButton(Ic.Rewind, "Back 10 seconds", { onSeekBy(-SEEK_MS) }, enabled = canSeek)
-                CtrlButton(if (playing) Ic.Pause else Ic.Play, if (playing) "Pause" else "Play", onPlay, Modifier.focusRequester(playFr))
-                if (!live) CtrlButton(Ic.Forward, "Forward 10 seconds", { onSeekBy(SEEK_MS) }, enabled = canSeek)
-                if (hasNext) CtrlButton(Ic.Next, if (live) "Next channel" else "Next episode", onNext)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (list.size > 1) CtrlButton(Ic.Prev, if (live) "Previous channel" else "Previous", onPrev, compact = true)
+                if (!live) CtrlButton(Ic.Rewind, "Back 10 seconds", { onSeekBy(-SEEK_MS) }, enabled = canSeek, compact = true)
+                CtrlButton(if (playing) Ic.Pause else Ic.Play, if (playing) "Pause" else "Play", onPlay, Modifier.focusRequester(playFr), compact = true, big = true)
+                if (!live) CtrlButton(Ic.Forward, "Forward 10 seconds", { onSeekBy(SEEK_MS) }, enabled = canSeek, compact = true)
+                if (hasNext) CtrlButton(Ic.Next, if (live) "Next channel" else "Next episode", onNext, compact = true)
                 // 1.68: Netflix-style labelled options on the same line, the vertical ⋮ last (no "More")
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                     OptionsBar(buildList {
@@ -1730,7 +1755,7 @@ private fun TvControls(
                         add(BarAction("aspect", Ic.Aspect, "Picture: " + aspect.replaceFirstChar { it.uppercase() }, { onDialog("aspect") }))
                         if (onFullscreen != null) add(BarAction("fs", if (landscape) Ic.FullscreenExit else Ic.Fullscreen,
                             if (landscape) "Exit Fullscreen" else "Fullscreen", onFullscreen))
-                    }, onMore = { onDialog("menu") }, onOverflow = onOverflow, large = true)
+                    }, onMore = { onDialog("menu") }, onOverflow = onOverflow, large = false)
                 }
             }
         }
