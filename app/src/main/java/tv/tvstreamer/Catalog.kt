@@ -631,6 +631,10 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     var placeholderFocused by remember { mutableStateOf(false) }
     var topBarFocused by remember { mutableStateOf(false) }
     var rootFocus by remember { mutableStateOf(true) }
+    // True for the brief window a row-to-row Up/Down transition is scrolling and re-requesting focus.
+    // The root Box genuinely has no focused child for part of that window (the old row's focus is
+    // released before the new row is composed and can accept it) - that is expected, not "stuck".
+    var navBusy by remember { mutableStateOf(false) }
     val loadStatus = rememberLoadStatus(repo)
     // TV side menu: Left on a row's first card (or the hero's Play button) opens the overlay menu
     val railOn = !AppUi.phoneNav
@@ -730,13 +734,15 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
     }
     // Nothing on the page holds focus (a context menu changed the list, or the focused card went away): take it back,
     // so the arrow keys never end up dead. Waits while a menu, search or the profile menu is open.
-    LaunchedEffect(rootFocus, Popups.any, AppUi.searchOpen, AppUi.accountMenu) {
-        if (!isTv || rootFocus || Popups.any || AppUi.searchOpen || AppUi.accountMenu) return@LaunchedEffect
+    LaunchedEffect(rootFocus, Popups.any, AppUi.searchOpen, AppUi.accountMenu, navBusy) {
+        // navBusy in the key list means a deliberate row transition starting or finishing resets this
+        // wait, so it never races the transition's own requestFocus with a scroll-to-top reset.
+        if (!isTv || rootFocus || Popups.any || AppUi.searchOpen || AppUi.accountMenu || navBusy) return@LaunchedEffect
         delay(500)
-        if (!rootFocus && !Popups.any && !AppUi.searchOpen && !AppUi.accountMenu) {
+        if (!rootFocus && !Popups.any && !AppUi.searchOpen && !AppUi.accountMenu && !navBusy) {
             AppUi.restoreTick++
             delay(250)
-            if (!rootFocus) focusContent()
+            if (!rootFocus && !navBusy) focusContent()
         }
     }
     // Back: close the rail if it has focus, else scroll to the top and focus this tab's menu item, then ask before exit.
@@ -899,25 +905,34 @@ fun Catalog(repo: Repo, mode: String, go: (Screen) -> Unit, open: (Item) -> Unit
                     leadFr = rowFr(rowIdx, shelf.key),
                     onUp = if (rowIdx == 0) ({
                         scope.launch {
-                            runCatching { state.animateScrollToItem(0) }
-                            delay(40)
-                            if (hero != null) runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { navFr.requestFocus() } }
-                            else runCatching { navFr.requestFocus() }
+                            navBusy = true
+                            try {
+                                runCatching { state.animateScrollToItem(0) }
+                                delay(40)
+                                if (hero != null) runCatching { heroPlayFr.requestFocus() }.onFailure { runCatching { navFr.requestFocus() } }
+                                else runCatching { navFr.requestFocus() }
+                            } finally { navBusy = false }
                         }
                     }) else ({
                         scope.launch {
-                            val prev = shelvesShown[rowIdx - 1]
-                            runCatching { state.animateScrollToItem((rowIdx - 1 + 2).coerceAtLeast(0)) }
-                            delay(70)
-                            if (runCatching { rowFr(rowIdx - 1, prev.key).requestFocus() }.isFailure) { delay(130); runCatching { rowFr(rowIdx - 1, prev.key).requestFocus() } }
+                            navBusy = true
+                            try {
+                                val prev = shelvesShown[rowIdx - 1]
+                                runCatching { state.animateScrollToItem((rowIdx - 1 + 2).coerceAtLeast(0)) }
+                                delay(70)
+                                if (runCatching { rowFr(rowIdx - 1, prev.key).requestFocus() }.isFailure) { delay(130); runCatching { rowFr(rowIdx - 1, prev.key).requestFocus() } }
+                            } finally { navBusy = false }
                         }
                     }),
                     onDown = if (rowIdx == shelvesShown.lastIndex) null else ({
                         scope.launch {
-                            val next = shelvesShown[rowIdx + 1]
-                            runCatching { state.animateScrollToItem(rowIdx + 1 + 2) }
-                            delay(70)
-                            if (runCatching { rowFr(rowIdx + 1, next.key).requestFocus() }.isFailure) { delay(130); runCatching { rowFr(rowIdx + 1, next.key).requestFocus() } }
+                            navBusy = true
+                            try {
+                                val next = shelvesShown[rowIdx + 1]
+                                runCatching { state.animateScrollToItem(rowIdx + 1 + 2) }
+                                delay(70)
+                                if (runCatching { rowFr(rowIdx + 1, next.key).requestFocus() }.isFailure) { delay(130); runCatching { rowFr(rowIdx + 1, next.key).requestFocus() } }
+                            } finally { navBusy = false }
                         }
                     })
                 )
@@ -1101,6 +1116,10 @@ private fun Hero(repo: Repo, raw: Item, isTv: Boolean, hPad: Dp, playLabel: Stri
                 Key.DirectionLeft -> if (billboardFocused && slides > 1) { onStep(-1); true } else false
                 Key.DirectionRight -> if (billboardFocused && slides > 1) { onStep(1); true } else false
                 Key.DirectionUp -> { onUp?.invoke(); onUp != null }
+                // Handled here, not left to focusProperties' down = heroPlayFr: that redirect only
+                // moves focus onto the Play button (no visible change on a full-bleed banner), so the
+                // page-down-to-rows action needed a second press once focus landed there. One press now.
+                Key.DirectionDown -> { onDown?.invoke(); onDown != null }
                 else -> false
             }
         }
