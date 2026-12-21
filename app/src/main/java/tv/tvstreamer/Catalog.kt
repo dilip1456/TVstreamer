@@ -1180,7 +1180,7 @@ fun MetaLine(item: Item, meta: Meta? = null) {
 @Composable
 private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hPad: Dp, onOpen: (Item) -> Unit, onMenu: (Item?) -> Unit, onSeeAll: (() -> Unit)?,
                      onLeftEdge: (() -> Unit)? = null, onCardFocus: (FocusRequester) -> Unit = {}, listViewport: () -> Int = { 0 },
-                     listState: LazyListState? = null, onRefresh: (() -> Unit)? = null, leadFr: FocusRequester? = null, onUp: (() -> Unit)? = null) {
+                     listState: LazyListState? = null, onRefresh: (() -> Unit)? = null, leadFr: FocusRequester? = null, onUp: (() -> Unit)? = null, onDown: (() -> Unit)? = null) {
     // Reaching the end of a row fetches a little more (that row's category, or the row's language)
     val onEnd: () -> Unit = {
         shelf.cat?.let { repo.lib.moreInCat(it.id) } ?: shelf.pool?.let { p -> repo.lib.more(p.tab, setOf(p.lang)) }
@@ -1254,6 +1254,7 @@ private fun ShelfRow(repo: Repo, screen: String, shelf: Shelf, isTv: Boolean, hP
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     if (e.key == Key.DirectionUp && onUp != null) { onUp(); return@onPreviewKeyEvent true }
+                    if (e.key == Key.DirectionDown && onDown != null) { onDown(); return@onPreviewKeyEvent true }
                     when (RowNav.onKey(focusIx, cardCount, when (e.key) { Key.DirectionLeft -> TabNav.Dir.LEFT; Key.DirectionRight -> TabNav.Dir.RIGHT; else -> TabNav.Dir.OTHER }, onLeftEdge != null)) {
                         RowNav.Action.NONE -> false
                         RowNav.Action.STAY -> true
